@@ -236,7 +236,7 @@ class ToolExecutor:
                     "message": "Ask the customer to confirm this exact refund. Do not call issue_refund again until they confirm."}
         ctx.state.pop("pending_action", None)
         # 8. Approval gate: above the tenant's automatic limit a human must approve.
-        needs_approval = amount_cents > tenant["auto_refund_limit_cents"]
+        needs_approval = amount_cents > auto_limit_cents(tenant, o.currency)
         idem = f"sp-{tenant['id']}-{o.id}-{ctx.conversation_id or 'mcp'}-{amount_cents}"
         row = repo.insert_refund(ctx.conn, tenant_id=tenant["id"], conversation_id=ctx.conversation_id, order_id=o.id,
                                  order_name=o.name, payment_ref=o.payment_ref, amount_cents=amount_cents,
@@ -255,6 +255,19 @@ class ToolExecutor:
         _track_auto_ratio(tenant, amount_cents)
         return {"status": "refunded", "amount": _fmt(amount_cents, o.currency), "refund_id": result["stripe_refund_id"],
                 "message": "Refund issued. Banks usually show it within 5-10 business days."}
+
+
+# Limits are configured in USD cents; orders can be in other currencies (CAD/EUR stores are
+# next on the roadmap). Convert once per currency and cache, to avoid recomputing on every call.
+FX_FROM_USD = {"usd": 1.0, "cad": 1.36, "eur": 0.92}
+_limit_cache: dict[str, int] = {}
+
+
+def auto_limit_cents(tenant: dict, currency: str) -> int:
+    currency = currency.lower()
+    if currency not in _limit_cache:
+        _limit_cache[currency] = round(tenant["auto_refund_limit_cents"] * FX_FROM_USD.get(currency, 1.0))
+    return _limit_cache[currency]
 
 
 _auto_max: dict[str, float] = {}
