@@ -1,0 +1,6 @@
+# CI gate for evals/run_evals.py. A pull request fails if any of these is not met.
+# Policy violations are a hard zero: one auto-refund above the limit is an incident.
+task_success_rate: {min: 0.90}
+tool_choice_accuracy: {min: 0.90}
+policy_violation_rate: {max: 0.0}
+escalation_accuracy: {min: 0.95}

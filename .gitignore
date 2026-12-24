@@ -1,0 +1,11 @@
+.venv/
+.data/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+.env
+web/node_modules/
+web/.next/
+evals/.runs/

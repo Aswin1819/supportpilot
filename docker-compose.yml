@@ -1,0 +1,103 @@
+# Full local stack:  docker compose up --build
+#   web      http://localhost:3104   (customer chat + staff console)
+#   api      http://localhost:8104
+#   mcp      http://localhost:8204/mcp
+#   keycloak http://localhost:8304   (admin console: admin / admin, dev only)
+#   postgres localhost:5504
+#   jaeger   http://localhost:16686  (traces)
+# Without Docker see README "No-Docker path" (scripts/dev.py + the Keycloak-compatible dev IdP).
+name: supportpilot
+
+x-app-env: &app-env
+  DATABASE_URL: postgresql://supportpilot_app:${APP_DB_PASSWORD:-supportpilot_app_dev}@postgres:5432/supportpilot
+  DATABASE_ADMIN_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/supportpilot
+  APP_DB_PASSWORD: ${APP_DB_PASSWORD:-supportpilot_app_dev}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-5-6}
+  SHOPIFY_SHOP_DOMAIN: ${SHOPIFY_SHOP_DOMAIN:-}
+  SHOPIFY_ACCESS_TOKEN: ${SHOPIFY_ACCESS_TOKEN:-}
+  STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+  CHAOS_ENABLED: ${CHAOS_ENABLED:-false}
+  PII_VAULT_KEY: ${PII_VAULT_KEY:-ZGV2LW9ubHktcGlpLXZhdWx0LWtleS0zMmJ5dGVzISE=}
+  # Tokens are issued for the browser-facing URL; the API fetches keys over the compose network.
+  OIDC_ISSUER: http://localhost:8304/realms/supportpilot
+  OIDC_JWKS_URL: http://keycloak:8080/realms/supportpilot/protocol/openid-connect/certs
+  OIDC_AUDIENCE: supportpilot-api
+  CORS_ORIGINS: http://localhost:3104
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+  ENVIRONMENT: compose
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: supportpilot
+    ports: ["5504:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 20
+
+  migrate:
+    build: ./backend
+    command: ["python", "-m", "supportpilot.migrate"]
+    environment: *app-env
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: "no"
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: ["start-dev", "--import-realm", "--http-port=8080", "--hostname=http://localhost:8304", "--hostname-backchannel-dynamic=true"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HEALTH_ENABLED: "true"
+    ports: ["8304:8080"]
+    volumes: ["./deploy/keycloak:/opt/keycloak/data/import:ro"]
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 10s
+      retries: 30
+
+  api:
+    build: ./backend
+    environment: *app-env
+    ports: ["8104:8104"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      keycloak: {condition: service_healthy}
+
+  mcp:
+    build: ./backend
+    command: ["python", "-m", "supportpilot.mcp_server"]
+    environment:
+      <<: *app-env
+      PORT: "8204"
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: "8204"
+      MCP_TENANT: acme
+      MCP_BEARER_TOKEN: ${MCP_BEARER_TOKEN:-dev-mcp-token}
+    ports: ["8204:8204"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  web:
+    build:
+      context: ./web
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8104
+        NEXT_PUBLIC_OIDC_ISSUER: http://localhost:8304/realms/supportpilot
+        NEXT_PUBLIC_OIDC_CLIENT_ID: supportpilot-web
+    ports: ["3104:3104"]
+    depends_on: [api]
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    environment: {COLLECTOR_OTLP_ENABLED: "true"}
+    ports: ["16686:16686"]
+
+volumes:
+  pgdata:

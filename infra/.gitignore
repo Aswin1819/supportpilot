@@ -1,0 +1,20 @@
+# Provider binaries and module cache: re-created by `terraform init`.
+.terraform/
+
+# State can contain secrets (DB endpoints, generated values). It lives in the
+# encrypted S3 backend, never in git.
+*.tfstate
+*.tfstate.*
+
+# Real variable values and backend settings stay local; the .example files are committed.
+*.tfvars
+!*.tfvars.example
+backend.hcl
+!backend.hcl.example
+
+# Saved plan files can contain sensitive values.
+*.tfplan
+crash.log
+crash.*.log
+
+# Keep .terraform.lock.hcl committed: it pins exact provider versions and checksums.

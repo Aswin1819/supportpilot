@@ -1,0 +1,100 @@
+"""All runtime configuration comes from environment variables (12-factor).
+
+In production these are injected by ECS from AWS Secrets Manager (see infra/). Locally they
+come from `.env` / docker-compose. Nothing here has a real secret as a default.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from functools import lru_cache
+
+
+def _bool(name: str, default: bool) -> bool:
+    v = os.getenv(name)
+    if v is None:
+        return default
+    return v.strip().lower() in {"1", "true", "yes", "on"}
+
+
+@dataclass(frozen=True)
+class Settings:
+    # Database. The app role is NOT a superuser and has no BYPASSRLS, so row-level security applies.
+    database_url: str = field(
+        default_factory=lambda: os.getenv(
+            "DATABASE_URL", "postgresql://supportpilot_app:supportpilot_app_dev@localhost:5504/supportpilot"
+        )
+    )
+    # Owner/admin connection, used only by migrations and seeding.
+    database_admin_url: str = field(
+        default_factory=lambda: os.getenv(
+            "DATABASE_ADMIN_URL", "postgresql://postgres:postgres@localhost:5504/supportpilot"
+        )
+    )
+    app_db_password: str = field(default_factory=lambda: os.getenv("APP_DB_PASSWORD", "supportpilot_app_dev"))
+
+    # LLM. LLM_PROVIDER=auto uses Anthropic when a key is present, else the offline fake.
+    llm_provider: str = field(default_factory=lambda: os.getenv("LLM_PROVIDER", "auto"))
+    anthropic_api_key: str | None = field(default_factory=lambda: os.getenv("ANTHROPIC_API_KEY") or None)
+    anthropic_model: str = field(default_factory=lambda: os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-6"))
+
+    # Integrations. Without credentials we talk to local HTTP-level emulators (same adapter code path).
+    shopify_shop_domain: str | None = field(default_factory=lambda: os.getenv("SHOPIFY_SHOP_DOMAIN") or None)
+    shopify_access_token: str | None = field(default_factory=lambda: os.getenv("SHOPIFY_ACCESS_TOKEN") or None)
+    shopify_api_version: str = field(default_factory=lambda: os.getenv("SHOPIFY_API_VERSION", "2025-01"))
+    stripe_secret_key: str | None = field(default_factory=lambda: os.getenv("STRIPE_SECRET_KEY") or None)
+
+    # Chaos: make the emulated third-party APIs flaky to exercise retries / circuit breaker.
+    chaos_enabled: bool = field(default_factory=lambda: _bool("CHAOS_ENABLED", False))
+    chaos_error_rate: float = field(default_factory=lambda: float(os.getenv("CHAOS_ERROR_RATE", "0.2")))
+    chaos_429_rate: float = field(default_factory=lambda: float(os.getenv("CHAOS_429_RATE", "0.1")))
+    chaos_latency_ms: int = field(default_factory=lambda: int(os.getenv("CHAOS_LATENCY_MS", "150")))
+    chaos_seed: int | None = field(
+        default_factory=lambda: int(os.environ["CHAOS_SEED"]) if os.getenv("CHAOS_SEED") else None
+    )
+
+    # Auth (OIDC). Same issuer URL shape for Keycloak and the bundled dev IdP.
+    oidc_issuer: str = field(
+        default_factory=lambda: os.getenv("OIDC_ISSUER", "http://localhost:8304/realms/supportpilot")
+    )
+    # When the API runs in a container, the issuer's public URL (in tokens) differs from the
+    # URL the API can reach. OIDC_JWKS_URL lets us fetch keys from the internal address.
+    oidc_jwks_url: str | None = field(default_factory=lambda: os.getenv("OIDC_JWKS_URL") or None)
+    oidc_audience: str = field(default_factory=lambda: os.getenv("OIDC_AUDIENCE", "supportpilot-api"))
+
+    # PII vault encryption key (Fernet, urlsafe base64 32 bytes). Dev default is NOT secret.
+    pii_vault_key: str = field(
+        default_factory=lambda: os.getenv("PII_VAULT_KEY", "ZGV2LW9ubHktcGlpLXZhdWx0LWtleS0zMmJ5dGVzISE=")
+    )
+
+    cors_origins: tuple[str, ...] = field(
+        default_factory=lambda: tuple(
+            o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:3104").split(",") if o.strip()
+        )
+    )
+    environment: str = field(default_factory=lambda: os.getenv("ENVIRONMENT", "local"))
+    log_level: str = field(default_factory=lambda: os.getenv("LOG_LEVEL", "INFO"))
+    otel_exporter_endpoint: str | None = field(
+        default_factory=lambda: os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT") or None
+    )
+
+    # Agent guardrails
+    max_tool_calls_per_turn: int = field(default_factory=lambda: int(os.getenv("MAX_TOOL_CALLS_PER_TURN", "6")))
+
+    # MCP server
+    mcp_tenant: str = field(default_factory=lambda: os.getenv("MCP_TENANT", "acme"))
+    mcp_bearer_token: str | None = field(default_factory=lambda: os.getenv("MCP_BEARER_TOKEN") or None)
+
+    @property
+    def use_real_shopify(self) -> bool:
+        return bool(self.shopify_shop_domain and self.shopify_access_token)
+
+    @property
+    def use_real_stripe(self) -> bool:
+        return bool(self.stripe_secret_key)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

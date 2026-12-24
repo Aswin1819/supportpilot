@@ -1,0 +1,14 @@
+# Copy to backend.hcl (git-ignored) and fill in. Then:
+#   terraform init -backend-config=backend.hcl
+
+bucket     = "supportpilot-tfstate-<account-id>"
+key        = "staging/terraform.tfstate"
+region     = "us-east-1"
+encrypt    = true
+kms_key_id = "arn:aws:kms:us-east-1:<account-id>:key/<state-key-id>"
+
+# Locking option A (recommended, Terraform >= 1.10): lock object in the same bucket.
+use_lockfile = true
+
+# Locking option B (legacy): DynamoDB table with partition key "LockID" (String).
+# dynamodb_table = "supportpilot-tf-locks"
