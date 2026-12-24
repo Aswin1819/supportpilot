@@ -39,7 +39,7 @@ Then open http://localhost:3104. Staff console users come from the Keycloak real
 
 ### No-Docker path (verified on Windows)
 ```powershell
-python -m venv .venv; .venv\Scripts\pip install -e "backend[dev]"
+python -m venv .venv; .venv\Scripts\pip install -e "backend[dev,claude-code]"
 .venv\Scripts\python scripts/dev.py          # Postgres 16 on :5504 (pgserver wheel), API :8104, MCP :8204, dev IdP :8304
 cd web; npm install; npm run dev              # web on :3104
 ```
@@ -47,11 +47,25 @@ cd web; npm install; npm run dev              # web on :3104
 
 ### Tests, evals, MCP
 ```powershell
-cd backend; ..\.venv\Scripts\python -m pytest            # 55 tests (needs Postgres: uses :5504 if running, else starts a temp one)
-..\.venv\Scripts\python ..\evals\run_evals.py             # eval report -> evals/report.md (fake LLM unless ANTHROPIC_API_KEY is set)
+cd backend; ..\.venv\Scripts\python -m pytest            # 64 tests (needs Postgres: uses :5504 if running, else starts a temp one)
+..\.venv\Scripts\python ..\evals\run_evals.py             # eval report -> evals/report.md (offline fake LLM by default)
 ..\.venv\Scripts\python ..\scripts\mcp_smoke.py           # MCP client against the running server
 ```
-To use real Claude, sign in with `ant auth login` (or set `ANTHROPIC_API_KEY`; ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart). Then run `python evals/run_evals.py --provider anthropic`.
+### Which model runs the agent (`LLM_PROVIDER`)
+
+| Value | What it uses | Where |
+|---|---|---|
+| `claude_code` (default) | Your own Claude Code login (Claude subscription), through the Claude Agent SDK. No API key. | Local runs |
+| `anthropic` | Messages API with `ANTHROPIC_API_KEY` (`claude-sonnet-5-6`) | Deployments (set in Terraform) |
+| `fake` | Offline rule-based model | Tests, CI, docker compose |
+
+`claude_code` needs the `claude-code` extra and a signed-in `claude` CLI. Run `claude` once and sign in, or set `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`. Each model step is one single-turn Claude Code session. That session has no built-in tools (no Bash, Read, Write, Edit or WebFetch) and none of your settings, hooks, plugins or MCP servers; it only sees SupportPilot's five tools. Those tools still run in SupportPilot's own executor, so every refund limit and confirmation rule applies. The API key variable is blanked for the subprocess, and a session that reports an API key as its credential is stopped. The model is `CLAUDE_CODE_MODEL` (default `opus`, which is Claude Opus 5.6).
+
+Real-model evals use your subscription, so keep them small. The runner stops after 50 model calls (`--max-llm-calls`):
+```powershell
+.venv\Scripts\python evals/run_evals.py --provider claude_code --subset real --report-name report-claude-code.md   # 10 cases
+```
+With an API key instead: `python evals/run_evals.py --provider anthropic`.
 
 ## Switching to real Shopify and Stripe
 
@@ -70,7 +84,7 @@ Set `SHOPIFY_SHOP_DOMAIN` + `SHOPIFY_ACCESS_TOKEN` (dev store custom app, `read_
 | Not verified on this machine | Why |
 |---|---|
 | `docker compose up`, Keycloak container, Jaeger | No Docker on this Windows machine. Compose and the realm file are written, and the dev IdP covers the same OIDC flow |
-| Real Claude eval numbers | No `ANTHROPIC_API_KEY` available; the report states it used the fake client |
+| Real Claude eval numbers | The `claude_code` provider is built and unit-tested (9 tests with a stubbed SDK). Its first real call failed with `authentication_failed` because the CLI login on this machine had expired. Every report states which model it used |
 | Real Shopify / Stripe | No accounts yet (adapters + emulators only) |
 | AWS deploy | By design: never applied |
 

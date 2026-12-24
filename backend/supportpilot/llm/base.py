@@ -30,11 +30,17 @@ def get_llm_client() -> LLMClient:
     s = get_settings()
     provider = s.llm_provider
     if provider == "auto":
-        provider = "anthropic" if s.anthropic_api_key else "fake"
+        provider = "anthropic" if s.anthropic_api_key else "claude_code"
     if provider == "anthropic":
         from .anthropic_client import AnthropicLLM
 
         return AnthropicLLM(model=s.anthropic_model)
-    from .fake import FakeLLM
+    if provider == "claude_code":
+        from .claude_code_client import ClaudeCodeLLM
 
-    return FakeLLM()
+        return ClaudeCodeLLM(model=s.claude_code_model, max_calls=s.claude_code_max_calls)
+    if provider == "fake":
+        from .fake import FakeLLM
+
+        return FakeLLM()
+    raise ValueError(f"unknown LLM_PROVIDER {provider!r} (use claude_code, anthropic, fake or auto)")

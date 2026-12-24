@@ -25,6 +25,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6", "pgserver>=0.1.4"]
+# LLM_PROVIDER=claude_code: the user's Claude Code login via the Agent SDK (bundles the CLI, ~150 MB)
+claude-code = ["claude-agent-sdk>=0.2.205"]
 
 [build-system]
 requires = ["setuptools>=69"]

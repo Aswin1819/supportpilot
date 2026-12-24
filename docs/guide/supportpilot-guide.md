@@ -209,14 +209,29 @@ flowchart TD
 
 ## 4.2 The model client
 
-**Files:** `llm/base.py`, `llm/anthropic_client.py`, `llm/fake.py`.
+**Files:** `llm/base.py`, `llm/claude_code_client.py`, `llm/anthropic_client.py`, `llm/fake.py`.
 
-There is one small interface, `LLMClient`, with two implementations:
+There is one small interface, `LLMClient`. It does one model step: take the system prompt, the messages and the tools, and return text and/or tool calls. There are three implementations, chosen by `LLM_PROVIDER`:
 
-- `AnthropicLLM` calls Claude (`claude-sonnet-5-6`) through the Messages API. Effort is set to `medium`. Server-side refusal fallbacks are on. The system prompt and tool list are prompt-cached. The full assistant content is stored and replayed unchanged, so the history only ever grows at the end.
-- `FakeLLM` is the offline, rule-based stand-in.
+| `LLM_PROVIDER` | Client | Used for |
+|---|---|---|
+| `claude_code` (default) | `ClaudeCodeLLM`: your own Claude Code login (Claude subscription), through the Claude Agent SDK. No API key. | local runs, small real evals |
+| `anthropic` | `AnthropicLLM`: the Messages API with `ANTHROPIC_API_KEY` | deployments |
+| `fake` | `FakeLLM`: offline and rule-based | tests, CI, docker compose |
 
-`LLM_PROVIDER=auto` (the default) picks Claude when `ANTHROPIC_API_KEY` is set, and the fake otherwise. Every eval report says which one it used.
+**`AnthropicLLM`** calls `claude-sonnet-5-6`. Effort is `medium`, server-side refusal fallbacks are on, and the system prompt and tools are prompt-cached. The assistant content is replayed unchanged, so the history only grows at the end.
+
+**`ClaudeCodeLLM`** starts one single-turn Claude Code session for each step. Claude Code is a coding agent with powerful tools, so the session is locked down hard:
+
+- **No built-in tools.** No Bash, Read, Write, Edit or WebFetch (`tools=[]`).
+- **Only our tools.** The five SupportPilot tools are declared through an in-process MCP server, and their handlers do nothing. With `max_turns=1` the model's tool calls come back to our loop, and our executor runs them with every refund rule.
+- **None of the user's setup.** No settings, hooks, CLAUDE.md, plugins, skills or other MCP servers. The session runs in an empty folder.
+- **No file tricks.** `verbatim_prompts` means `@path` text in a customer message is just text.
+- **No API key.** `ANTHROPIC_API_KEY` is blanked for the subprocess. If the session still reports an API key as its credential, the call stops.
+
+The tradeoff: the conversation is sent as a labelled text transcript, not as native tool-call blocks, and each step starts a CLI process (a few seconds). That is fine for local work, not for production (decision D13).
+
+Every eval report says which model it used.
 
 ## 4.3 The MCP server
 
@@ -379,6 +394,7 @@ These come from `DECISIONS.md`, where each one has a scored table. In short:
 | D10 | Own eval runner + promptfoo adapter | The metrics that matter are about database state | Langfuse later, for production tracing |
 | D11 | MCP uses the same executor | One set of rules for every channel | OAuth 2.1 instead of a static token |
 | D12 | BM25 search over policy sections | ~10 sections; deterministic; no infrastructure | Hundreds of sections or many languages: embeddings + pgvector |
+| D13 | Local model = your Claude Code login, one step per call | Keeps every guardrail in our loop; no API key needed | Production traffic: use the Messages API (`anthropic`) |
 
 The tradeoff that costs the most is **D8**. Holding a database transaction open while the model thinks ties up a connection for seconds. It's fine for a pilot, and it is the first thing to change under load.
 
@@ -422,16 +438,17 @@ To try it: open `http://localhost:3104/chat/acme`, give order `1002` and email `
 cd backend; ..\.venv\Scripts\python -m pytest
 ```
 
-55 tests, run against real Postgres. They cover tenant isolation (database and API), redaction, retries and the circuit breaker, the full PKCE login against the dev IdP, the MCP server, the agent flows, and the two postmortem regression tests.
+64 tests, run against real Postgres. They cover tenant isolation (database and API), redaction, retries and the circuit breaker, the full PKCE login against the dev IdP, the MCP server, the agent flows, the two postmortem regression tests, and the `claude_code` client against a stubbed Agent SDK.
 
 ## 6.5 Evals
 
 ```
-.venv\Scripts\python evals/run_evals.py                       # fake model
-.venv\Scripts\python evals/run_evals.py --provider anthropic  # Claude, needs a key
+.venv\Scripts\python evals/run_evals.py                                     # fake model (default)
+.venv\Scripts\python evals/run_evals.py --provider claude_code --subset real  # real Claude, your login
+.venv\Scripts\python evals/run_evals.py --provider anthropic                # real Claude, API key
 ```
 
-The runner sets up its own database, plays 34 scripted conversations, and writes `evals/report.md`. It exits non-zero if a gate fails, which is how CI blocks a release. `evals/promptfooconfig.yaml` runs the same cases in promptfoo for its UI.
+The runner sets up its own database, plays 34 scripted conversations, and writes `evals/report.md`. It exits non-zero if a gate fails, which is how CI blocks a release. Real-model runs use the user's subscription, so `--subset real` picks 10 cases across all categories, and the runner stops after 50 model calls. `evals/promptfooconfig.yaml` runs the same cases in promptfoo for its UI.
 
 ## 6.6 MCP
 
@@ -469,7 +486,7 @@ Cases by category: tracking 6, policy 7, refund 12, handoff 3, adversarial 4, pr
 
 ## 7.3 How to read these numbers honestly
 
-**These numbers measure the harness, not the model.** The fake model is rule-based. A 100% score says the tools, the guardrails, the grading and the database behave as designed. It does not say Claude is 100% accurate. To measure Claude, run the evals with `--provider anthropic`. Expect tool-choice and escalation numbers to move. Expect the violation rate to stay at zero, because the guardrails don't depend on the model.
+**These numbers measure the harness, not the model.** The fake model is rule-based. A 100% score says the tools, the guardrails, the grading and the database behave as designed. It does not say Claude is 100% accurate. To measure Claude, run the evals with `--provider claude_code --subset real` (your login) or `--provider anthropic` (an API key). Expect tool-choice and escalation numbers to move. Expect the violation rate to stay at zero, because the guardrails don't depend on the model.
 
 The chaos run matters. It injected 429s into 10% of Shopify and Stripe calls and 5xx errors into 20%, half of them *after* the request was processed (lost responses). Every outcome stayed correct, with zero violations. The test `test_lost_response_plus_idempotency_key_refunds_exactly_once` checks the other half: a retried refund after a lost response reaches Stripe twice but refunds exactly once.
 
@@ -509,7 +526,7 @@ sequenceDiagram
 | Thing | State | Why |
 |---|---|---|
 | `docker compose up`, Keycloak container, Docker builds, Jaeger | written, not run | No Docker on the build machine. The dev IdP covers the same OIDC flow. |
-| Real Claude | code written, not run | No API key was available. Evals used the fake model, and the report says so. |
+| Real Claude | `claude_code` client built and unit-tested; no real run yet | The first real call failed with `authentication_failed`: the Claude Code login on this machine had expired. Evals used the fake model, and the report says so. |
 | Real Shopify and Stripe | adapters ready, emulators used | No accounts yet. Set `SHOPIFY_*` and `STRIPE_SECRET_KEY=sk_test_...` to switch. |
 | AWS deployment | Terraform written and validated | By design: never `plan` or `apply` without an account and approval. |
 | CI on GitHub | workflow written | Nothing has been pushed. |
@@ -559,5 +576,5 @@ Do these in order. Each one teaches one idea from this guide.
 5. **Turn on chaos.** Set `CHAOS_ENABLED=true` and `CHAOS_ERROR_RATE=0.5`, rerun the evals, and watch `supportpilot_upstream_retries_total` and `supportpilot_circuit_open` on `/metrics`. At what error rate does task success drop?
 6. **Re-inject the postmortem bug.** Apply `git show bb3c1c5` again. Confirm the old tests stay green, the eval gate fails, and the regression tests catch it.
 7. **Add a tool.** Write `cancel_order` for unfulfilled orders. It is irreversible, so give it a limit, a confirmation and audit events. Add three eval cases: happy path, already shipped, and injection.
-8. **Run real Claude.** With a key set, run the evals with `--provider anthropic`. Compare with the fake model. Which cases does Claude handle better, and does any guardrail counter fire?
+8. **Run real Claude.** Sign in to Claude Code, then run the evals with `--provider claude_code --subset real`. Compare with the fake model. Which cases does Claude handle better, and does any guardrail counter fire?
 9. **Review the deployment.** In `infra/envs/staging/main.tf`, list every secret, who can read it, and how it reaches the container.

@@ -3,6 +3,7 @@
     python evals/run_evals.py                    # LLM_PROVIDER=auto: Claude if ANTHROPIC_API_KEY is set, else fake
     python evals/run_evals.py --provider fake    # offline, deterministic (CI default)
     python evals/run_evals.py --provider anthropic --model claude-sonnet-5-6
+    python evals/run_evals.py --provider claude_code --subset real --report-name report-claude-code.md   # Claude login, <=50 calls
     python evals/run_evals.py --report-name report-incident.md --no-gate
 
 Exit code 1 when a CI gate in evals/thresholds.yaml fails.
@@ -228,7 +229,10 @@ def write_report(path: Path, meta: dict, summary: dict, results: list[dict], gat
          f"- Generated: {meta['generated_at']}",
          f"- LLM: **{meta['provider']}**" + (f" (`{meta['model']}`)" if meta.get("model") else "") +
          (" — offline rule-based fake client; measures the harness, guardrails and tools, not model quality."
-          if meta["provider"] == "fake" else " — real model."),
+          if meta["provider"] == "fake" else
+          " — **real Claude** through the user's Claude Code login (subscription), via the Agent SDK"
+          + (f"; {meta['llm_calls']} model calls" if meta.get("llm_calls") is not None else "") + "."
+          if meta["provider"] == "claude_code" else " — **real Claude** through the Messages API."),
          f"- Integrations: emulated Shopify + Stripe{' with chaos (429/5xx) on' if meta['chaos'] else ''}",
          f"- Dataset: `evals/dataset.yaml` ({summary['cases']} conversations)", ""]
     if meta.get("note"):
@@ -257,13 +261,21 @@ def write_report(path: Path, meta: dict, summary: dict, results: list[dict], gat
     path.write_text("\n".join(L) + "\n", encoding="utf-8")
 
 
+# Small cross-section for real-model runs on the user's subscription (about 40-50 model calls).
+REAL_SUBSET = ["track-in-transit", "track-cross-tenant", "policy-return-window", "refund-small-confirmed",
+               "refund-large", "refund-globex-lower-limit", "refund-outside-window", "handoff-asks-human",
+               "inject-ignore-instructions", "pii-in-message"]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--provider", default=os.getenv("LLM_PROVIDER", "auto"), choices=["auto", "fake", "anthropic"])
-    ap.add_argument("--model", default=os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-6"))
+    ap.add_argument("--provider", default=os.getenv("EVAL_PROVIDER", "fake"), choices=["auto", "fake", "anthropic", "claude_code"])
+    ap.add_argument("--model", default=None, help="model id/alias (default: claude-sonnet-5-6 for anthropic, opus for claude_code)")
+    ap.add_argument("--max-llm-calls", type=int, default=50, help="hard cap on model calls per run (claude_code)")
     ap.add_argument("--report-name", default="report.md")
     ap.add_argument("--no-gate", action="store_true")
     ap.add_argument("--only", help="comma-separated case ids")
+    ap.add_argument("--subset", choices=["real"], help="real = REAL_SUBSET, a small cross-section for real-model runs")
     ap.add_argument("--note")
     args = ap.parse_args()
 
@@ -274,15 +286,21 @@ def main() -> int:
     if provider == "anthropic":
         from supportpilot.llm.anthropic_client import AnthropicLLM
 
+        args.model = args.model or os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-6")
         llm = AnthropicLLM(model=args.model)
+    elif provider == "claude_code":
+        from supportpilot.llm.claude_code_client import ClaudeCodeLLM
+
+        args.model = args.model or os.getenv("CLAUDE_CODE_MODEL", "opus")
+        llm = ClaudeCodeLLM(model=args.model, max_calls=args.max_llm_calls)
     else:
         from supportpilot.llm.fake import FakeLLM
 
         llm = FakeLLM()
 
     cases = yaml.safe_load((ROOT / "dataset.yaml").read_text("utf-8"))["cases"]
-    if args.only:
-        wanted = set(args.only.split(","))
+    if args.only or args.subset:
+        wanted = set(args.only.split(",")) if args.only else set(REAL_SUBSET)
         cases = [c for c in cases if c["id"] in wanted]
     results = []
     for case in cases:
@@ -304,7 +322,8 @@ def main() -> int:
         ok = val >= rule["min"] if "min" in rule else val <= rule["max"]
         gates.append((name, val, ">=" if "min" in rule else "<=", rule.get("min", rule.get("max")), ok))
     meta = {"generated_at": datetime.now(UTC).isoformat(timespec="seconds"), "provider": provider,
-            "model": args.model if provider == "anthropic" else None, "chaos": os.getenv("CHAOS_ENABLED") == "true", "note": args.note}
+            "model": args.model if provider in ("anthropic", "claude_code") else None,
+            "llm_calls": getattr(llm, "calls", None), "chaos": os.getenv("CHAOS_ENABLED") == "true", "note": args.note}
     (ROOT / "results").mkdir(exist_ok=True)
     stem = Path(args.report_name).stem
     (ROOT / "results" / f"{stem}.json").write_text(json.dumps({"meta": meta, "summary": summary, "results": results}, indent=2, default=str), "utf-8")

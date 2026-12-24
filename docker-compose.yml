@@ -12,6 +12,9 @@ x-app-env: &app-env
   DATABASE_URL: postgresql://supportpilot_app:${APP_DB_PASSWORD:-supportpilot_app_dev}@postgres:5432/supportpilot
   DATABASE_ADMIN_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/supportpilot
   APP_DB_PASSWORD: ${APP_DB_PASSWORD:-supportpilot_app_dev}
+  # Containers have no Claude Code login, so compose defaults to the offline fake model.
+  # Set LLM_PROVIDER=anthropic plus ANTHROPIC_API_KEY to use Claude here.
+  LLM_PROVIDER: ${LLM_PROVIDER:-fake}
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
   ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-5-6}
   SHOPIFY_SHOP_DOMAIN: ${SHOPIFY_SHOP_DOMAIN:-}

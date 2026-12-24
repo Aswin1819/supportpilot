@@ -124,6 +124,13 @@ def create_app() -> FastAPI:
             r = handle_customer_message(t, str(cid), body.text, llm_client())
         except KeyError:
             raise HTTPException(404, "conversation not found") from None
+        except RuntimeError as e:
+            # The model backend is unavailable (e.g. expired Claude Code login, call budget
+            # used up). The turn's transaction rolled back, so nothing was half-done.
+            if type(e).__name__ in ("ClaudeCodeUnavailable", "LLMCallBudgetExceeded"):
+                log.error("llm_unavailable", error=str(e))
+                raise HTTPException(503, f"The assistant is unavailable: {e}") from None
+            raise
         return {"reply": r.reply, "status": r.status, "pending_confirmation": r.pending_confirmation, "events": r.events}
 
     # ------------------------------------------------------------------ staff

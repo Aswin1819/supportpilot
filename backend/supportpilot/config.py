@@ -48,8 +48,14 @@ class Settings:
     )
     app_db_password: str = field(default_factory=lambda: os.getenv("APP_DB_PASSWORD", "supportpilot_app_dev"))
 
-    # LLM. LLM_PROVIDER=auto uses Anthropic when a key is present, else the offline fake.
-    llm_provider: str = field(default_factory=lambda: os.getenv("LLM_PROVIDER", "auto"))
+    # LLM. claude_code (default for local runs) = the user's Claude Code login via the Agent SDK;
+    # anthropic = Messages API with ANTHROPIC_API_KEY; fake = offline rule-based client;
+    # auto = anthropic when a key is present, else claude_code.
+    llm_provider: str = field(default_factory=lambda: os.getenv("LLM_PROVIDER", "claude_code"))
+    claude_code_model: str = field(default_factory=lambda: os.getenv("CLAUDE_CODE_MODEL", "opus"))
+    claude_code_max_calls: int | None = field(
+        default_factory=lambda: int(os.environ["CLAUDE_CODE_MAX_CALLS"]) if os.getenv("CLAUDE_CODE_MAX_CALLS") else None
+    )
     anthropic_api_key: str | None = field(default_factory=lambda: os.getenv("ANTHROPIC_API_KEY") or None)
     anthropic_model: str = field(default_factory=lambda: os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-6"))
 

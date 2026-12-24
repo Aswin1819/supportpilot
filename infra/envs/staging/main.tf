@@ -176,7 +176,8 @@ module "api" {
   target_group_arn   = module.alb.target_group_arns["api"]
 
   environment = merge(local.common_env, local.oidc_env, local.db_env, {
-    PORT = tostring(local.ports.api)
+    PORT         = tostring(local.ports.api)
+    LLM_PROVIDER = "anthropic" # API key from Secrets Manager; claude_code is for local development only
   })
 
   secrets = {

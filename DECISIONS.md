@@ -81,3 +81,14 @@ MCP hosts show each tool call to their human before running it, so the `confirm=
 ## D12. Policy retrieval: BM25 over markdown sections (not a vector DB)
 
 A merchant policy is about 10 sections, so BM25 with synonyms gives the right top hit on every eval case, has zero infrastructure and is deterministic. Citations are stable anchors (`[policy:return-window]`). Would switch to embeddings plus pgvector once policies reach hundreds of sections or several languages.
+
+## D13. Local model backend: the user's Claude Code login via the Agent SDK, one step per call
+
+| | Agent SDK, one step per call (our loop) | Agent SDK runs the whole turn | `claude -p` subprocess |
+|---|---|---|---|
+| Guardrails between model calls stay in our loop (tool cap, restricted mode, audit, PII tokenization of results) | 5 | 3 | 5 |
+| Same `LLMClient` interface as fake / Anthropic, so evals and tests compare like for like | 5 | 2 | 5 |
+| Native tool-result history | 2 | 5 | 2 |
+| Typed messages, auth-source check, clean errors | 5 | 5 | 3 |
+
+**Pick: one step per call** (`llm/claude_code_client.py`). Each `create()` starts a single-turn Claude Code session (`max_turns=1`). Our five tools are declared as in-process SDK MCP tools with inert handlers, and the model's tool calls come back to the loop, which runs them through `ToolExecutor`. The session is locked down: no built-in tools (`tools=[]`), no user settings, hooks, CLAUDE.md, plugins or skills (`setting_sources=[]`), only our MCP server (`strict_mcp_config`), `verbatim_prompts` (customer text can't trigger `@file` reads), and an empty working directory. `ANTHROPIC_API_KEY` is blanked, and a session reporting an API key as its credential is aborted, so it always bills the subscription. The cost: history is sent as a labelled text transcript, not native tool_use/tool_result blocks, and each step starts a CLI process (seconds of overhead). That is fine for local development and small eval runs (capped at 50 calls). Deployments use `anthropic`.
