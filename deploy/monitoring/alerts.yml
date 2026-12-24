@@ -1,0 +1,38 @@
+# Prometheus alerting rules for SupportPilot (scraped from /metrics on each API task).
+# In AWS these map to CloudWatch metric filters/alarms or Amazon Managed Prometheus rules.
+groups:
+  - name: supportpilot-money
+    rules:
+      - alert: AutoRefundAboveTenantLimit
+        # >1.0 means a refund was issued without the human approval the tenant's policy requires.
+        expr: max by (tenant) (supportpilot_refund_auto_max_ratio) > 1.0
+        for: 0m
+        labels: {severity: page, team: support-platform}
+        annotations:
+          summary: "Auto refund above approval limit for tenant {{ $labels.tenant }}"
+          runbook: "RUNBOOK.md#money-movement-alerts"
+      - alert: RefundFailuresSpike
+        expr: sum by (tenant) (increase(supportpilot_refunds_total{path="failed"}[15m])) > 3
+        labels: {severity: ticket}
+        annotations: {summary: "Refunds failing at the payment provider for {{ $labels.tenant }}"}
+  - name: supportpilot-reliability
+    rules:
+      - alert: UpstreamCircuitOpen
+        expr: max by (service) (supportpilot_circuit_open) == 1
+        for: 2m
+        labels: {severity: page}
+        annotations: {summary: "Circuit breaker open for {{ $labels.service }} (Shopify/Stripe degraded)", runbook: "RUNBOOK.md#third-party-outage"}
+      - alert: UpstreamRetryRateHigh
+        expr: sum by (service) (rate(supportpilot_upstream_retries_total[5m])) > 1
+        for: 10m
+        labels: {severity: ticket}
+        annotations: {summary: "Elevated retries to {{ $labels.service }}"}
+      - alert: PromptInjectionBurst
+        expr: sum by (tenant) (increase(supportpilot_guardrail_events_total{name="prompt_injection"}[10m])) > 20
+        labels: {severity: ticket}
+        annotations: {summary: "Burst of prompt-injection attempts on {{ $labels.tenant }}"}
+      - alert: EscalationRateHigh
+        expr: sum by (tenant) (rate(supportpilot_agent_turns_total{outcome=~"escalated|tool_limit"}[30m])) / sum by (tenant) (rate(supportpilot_agent_turns_total[30m])) > 0.3
+        for: 30m
+        labels: {severity: ticket}
+        annotations: {summary: "More than 30% of turns escalate for {{ $labels.tenant }}"}

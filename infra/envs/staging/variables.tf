@@ -167,7 +167,7 @@ variable "api_autoscaling" {
 variable "migrate_command" {
   description = "Command the one-off migration task runs inside the api image."
   type        = list(string)
-  default     = ["alembic", "upgrade", "head"]
+  default     = ["python", "-m", "supportpilot.migrate"]
 }
 
 variable "log_retention_days" {

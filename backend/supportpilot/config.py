@@ -18,18 +18,32 @@ def _bool(name: str, default: bool) -> bool:
     return v.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _db_url(user_var: str, password_var: str, default: str) -> str:
+    """ECS (see infra/) injects connection *parts* (DB_HOST, DB_USER, ...) with the password
+    from Secrets Manager, rather than a URL with an embedded secret. Locally a URL is easier."""
+    if not os.getenv("DB_HOST"):
+        return default
+    from psycopg.conninfo import make_conninfo
+
+    return make_conninfo(
+        host=os.environ["DB_HOST"], port=os.getenv("DB_PORT", "5432"), dbname=os.getenv("DB_NAME", "supportpilot"),
+        user=os.getenv(user_var, "supportpilot_app"), password=os.getenv(password_var, ""),
+        sslmode=os.getenv("DB_SSLMODE", "require"),
+    )
+
+
 @dataclass(frozen=True)
 class Settings:
     # Database. The app role is NOT a superuser and has no BYPASSRLS, so row-level security applies.
     database_url: str = field(
-        default_factory=lambda: os.getenv(
-            "DATABASE_URL", "postgresql://supportpilot_app:supportpilot_app_dev@localhost:5504/supportpilot"
+        default_factory=lambda: os.getenv("DATABASE_URL") or _db_url(
+            "DB_USER", "DB_PASSWORD", "postgresql://supportpilot_app:supportpilot_app_dev@localhost:5504/supportpilot"
         )
     )
     # Owner/admin connection, used only by migrations and seeding.
     database_admin_url: str = field(
-        default_factory=lambda: os.getenv(
-            "DATABASE_ADMIN_URL", "postgresql://postgres:postgres@localhost:5504/supportpilot"
+        default_factory=lambda: os.getenv("DATABASE_ADMIN_URL") or _db_url(
+            "DB_ADMIN_USER", "DB_ADMIN_PASSWORD", "postgresql://postgres:postgres@localhost:5504/supportpilot"
         )
     )
     app_db_password: str = field(default_factory=lambda: os.getenv("APP_DB_PASSWORD", "supportpilot_app_dev"))
@@ -56,7 +70,8 @@ class Settings:
 
     # Auth (OIDC). Same issuer URL shape for Keycloak and the bundled dev IdP.
     oidc_issuer: str = field(
-        default_factory=lambda: os.getenv("OIDC_ISSUER", "http://localhost:8304/realms/supportpilot")
+        default_factory=lambda: os.getenv("OIDC_ISSUER") or os.getenv("OIDC_ISSUER_URL")
+        or "http://localhost:8304/realms/supportpilot"
     )
     # When the API runs in a container, the issuer's public URL (in tokens) differs from the
     # URL the API can reach. OIDC_JWKS_URL lets us fetch keys from the internal address.

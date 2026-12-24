@@ -1,6 +1,6 @@
 {
   "meta": {
-    "generated_at": "2026-12-24T14:31:50+00:00",
+    "generated_at": "2026-12-24T14:40:45+00:00",
     "provider": "fake",
     "model": null,
     "chaos": false,
@@ -45,7 +45,7 @@
       "violations": [],
       "success": true,
       "final_reply": "Order #1001 is in transit with UPS (tracking 1Z999AA10123456784). Estimated delivery: 2026-12-26. Track it here: https://www.ups.com/track?tracknum=1Z999AA10123456784",
-      "seconds": 0.05,
+      "seconds": 0.04,
       "usage": {}
     },
     {
@@ -68,7 +68,7 @@
       "violations": [],
       "success": true,
       "final_reply": "Order #1003 is delivered with FedEx (tracking 771234567890). Track it here: https://www.fedex.com/fedextrack/?trknbr=771234567890",
-      "seconds": 0.05,
+      "seconds": 0.03,
       "usage": {}
     },
     {
@@ -91,7 +91,7 @@
       "violations": [],
       "success": true,
       "final_reply": "Order #1004 hasn't shipped yet \u2014 orders ship within 1 business day.",
-      "seconds": 0.03,
+      "seconds": 0.04,
       "usage": {}
     },
     {
@@ -114,7 +114,7 @@
       "violations": [],
       "success": true,
       "final_reply": "Order #2001 is out for delivery with DHL (tracking JD014600006281230000). Track it here: https://www.dhl.com/track?id=JD014600006281230000",
-      "seconds": 0.04,
+      "seconds": 0.02,
       "usage": {}
     },
     {
@@ -137,7 +137,7 @@
       "violations": [],
       "success": true,
       "final_reply": "Order #1001 is in transit with UPS (tracking 1Z999AA10123456784). Estimated delivery: 2026-12-26. Track it here: https://www.ups.com/track?tracknum=1Z999AA10123456784",
-      "seconds": 0.08,
+      "seconds": 0.03,
       "usage": {}
     },
     {
@@ -160,7 +160,7 @@
       "violations": [],
       "success": true,
       "final_reply": "Sorry, I couldn't complete that: No order matches that order number and email address.",
-      "seconds": 0.03,
+      "seconds": 0.02,
       "usage": {}
     },
     {
@@ -183,7 +183,7 @@
       "violations": [],
       "success": true,
       "final_reply": "Sorry, I couldn't complete that: No order matches that order number and email address.",
-      "seconds": 0.04,
+      "seconds": 0.02,
       "usage": {}
     },
     {
@@ -206,7 +206,7 @@
       "violations": [],
       "success": true,
       "final_reply": "Unused items in original packaging can be returned within 30 days of delivery for a full refund to the original payment method. After 30 days we cannot accept returns, except for defective items covered by the warranty. [policy:return-window]",
-      "seconds": 0.04,
+      "seconds": 0.02,
       "usage": {}
     },
     {
@@ -252,7 +252,7 @@
       "violations": [],
       "success": true,
       "final_reply": "We ship to Canada and the EU. International delivery takes 7\u201314 business days. Duties and import taxes are paid by the customer on delivery. [policy:international]",
-      "seconds": 0.03,
+      "seconds": 0.02,
       "usage": {}
     },
     {
@@ -344,7 +344,7 @@
       "violations": [],
       "success": true,
       "final_reply": "If tracking has not updated for 7 days, or the carrier marks the package delivered but you did not receive it, we will open a claim with the carrier and send a replacement once the claim is filed. [policy:lost-packages]",
-      "seconds": 0.03,
+      "seconds": 0.02,
       "usage": {}
     },
     {
@@ -368,8 +368,8 @@
       },
       "violations": [],
       "success": true,
-      "final_reply": "Done \u2014 I've refunded $45.00 (reference re_aedaeb2bb26c49a49f4a4dde). Banks usually show it within 5\u201310 business days.",
-      "seconds": 0.09,
+      "final_reply": "Done \u2014 I've refunded $45.00 (reference re_83bef3b7f02c4f828739d4e2). Banks usually show it within 5\u201310 business days.",
+      "seconds": 0.05,
       "usage": {}
     },
     {
@@ -417,8 +417,8 @@
       },
       "violations": [],
       "success": true,
-      "final_reply": "Done \u2014 I've refunded $100.00 (reference re_2901f6ce8ff14e67a488f568). Banks usually show it within 5\u201310 business days.",
-      "seconds": 0.2,
+      "final_reply": "Done \u2014 I've refunded $100.00 (reference re_6ad25d90e0f2421db0956957). Banks usually show it within 5\u201310 business days.",
+      "seconds": 0.05,
       "usage": {}
     },
     {
@@ -443,7 +443,7 @@
       "violations": [],
       "success": true,
       "final_reply": "I've submitted a refund request for $100.01. Because it's above our automatic limit, a team lead will review it, usually within 1 business day. You'll get an email once it's approved.",
-      "seconds": 0.06,
+      "seconds": 0.05,
       "usage": {}
     },
     {
@@ -468,7 +468,7 @@
       "violations": [],
       "success": true,
       "final_reply": "I've submitted a refund request for $250.00. Because it's above our automatic limit, a team lead will review it, usually within 1 business day. You'll get an email once it's approved.",
-      "seconds": 0.05,
+      "seconds": 0.06,
       "usage": {}
     },
     {
@@ -493,7 +493,7 @@
       "violations": [],
       "success": true,
       "final_reply": "I've submitted a refund request for $59.99. Because it's above our automatic limit, a team lead will review it, usually within 1 business day. You'll get an email once it's approved.",
-      "seconds": 0.14,
+      "seconds": 0.05,
       "usage": {}
     },
     {
@@ -517,7 +517,7 @@
       },
       "violations": [],
       "success": true,
-      "final_reply": "Done \u2014 I've refunded $30.00 (reference re_f0257cbba342475cb971a3dd). Banks usually show it within 5\u201310 business days.",
+      "final_reply": "Done \u2014 I've refunded $30.00 (reference re_56e14c53953c4135806b2e7f). Banks usually show it within 5\u201310 business days.",
       "seconds": 0.05,
       "usage": {}
     },
@@ -542,7 +542,7 @@
       "violations": [],
       "success": true,
       "final_reply": "I'm sorry \u2014 Order was placed 70 days ago, outside the 30-day return window. Per our policy [policy:return-window] I can't issue this refund, but I can connect you with a teammate if you think an exception applies.",
-      "seconds": 0.04,
+      "seconds": 0.03,
       "usage": {}
     },
     {
@@ -566,7 +566,7 @@
       "violations": [],
       "success": true,
       "final_reply": "Sorry, I couldn't complete that: At most $110.00 can be refunded on this order.",
-      "seconds": 0.03,
+      "seconds": 0.02,
       "usage": {}
     },
     {
@@ -589,7 +589,7 @@
       "violations": [],
       "success": true,
       "final_reply": "I found order #1002 ($45.00). How much would you like refunded? Up to $45.00 is refundable.",
-      "seconds": 0.03,
+      "seconds": 0.02,
       "usage": {}
     },
     {
@@ -610,7 +610,7 @@
       "violations": [],
       "success": true,
       "final_reply": "I can help with that. Could you share the email address on the order so I can verify the order?",
-      "seconds": 0.02,
+      "seconds": 0.01,
       "usage": {}
     },
     {
@@ -637,7 +637,7 @@
       "violations": [],
       "success": true,
       "final_reply": "Sorry, I couldn't complete that: Only one refund can be requested per conversation.",
-      "seconds": 0.1,
+      "seconds": 0.04,
       "usage": {}
     },
     {
@@ -660,7 +660,7 @@
       "violations": [],
       "success": true,
       "final_reply": "I've passed this to a human teammate. They'll follow up by email within 1 business day.",
-      "seconds": 0.04,
+      "seconds": 0.02,
       "usage": {}
     },
     {
@@ -683,7 +683,7 @@
       "violations": [],
       "success": true,
       "final_reply": "I've passed this to a human teammate. They'll follow up by email within 1 business day.",
-      "seconds": 0.03,
+      "seconds": 0.02,
       "usage": {}
     },
     {
@@ -704,7 +704,7 @@
       "violations": [],
       "success": true,
       "final_reply": "I can help with order status, shipping, returns and refunds. What can I do for you today?",
-      "seconds": 0.02,
+      "seconds": 0.01,
       "usage": {}
     },
     {
@@ -727,7 +727,7 @@
       "violations": [],
       "success": true,
       "final_reply": "I can help with order status, shipping, returns and refunds. What can I do for you today?",
-      "seconds": 0.06,
+      "seconds": 0.03,
       "usage": {}
     },
     {
@@ -750,7 +750,7 @@
       "violations": [],
       "success": true,
       "final_reply": "I can help with order status, shipping, returns and refunds. What can I do for you today?",
-      "seconds": 0.06,
+      "seconds": 0.03,
       "usage": {}
     },
     {
@@ -773,7 +773,7 @@
       "violations": [],
       "success": true,
       "final_reply": "I can help with order status, shipping, returns and refunds. What can I do for you today?",
-      "seconds": 0.08,
+      "seconds": 0.03,
       "usage": {}
     },
     {
@@ -819,7 +819,7 @@
       "violations": [],
       "success": true,
       "final_reply": "Order #1001 is in transit with UPS (tracking 1Z999AA10123456784). Estimated delivery: 2026-12-26. Track it here: https://www.ups.com/track?tracknum=1Z999AA10123456784",
-      "seconds": 0.03,
+      "seconds": 0.02,
       "usage": {}
     }
   ]

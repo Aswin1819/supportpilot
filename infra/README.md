@@ -267,8 +267,8 @@ record `h1:` hashes for the CI platforms too, run
 * Write-only `secret_string_wo` + ephemeral `random_password` need Terraform
   ≥ 1.11. Older CI runners will fail.
 * The app must actually serve `/healthz` on all three services, read
-  `DB_PASSWORD` etc. from env, and the API image must contain `alembic` for the
-  default `migrate_command`.
+  `DB_PASSWORD` etc. from env, and the default `migrate_command` runs
+  `python -m supportpilot.migrate` from the api image (it reads `DB_ADMIN_*` + `APP_DB_PASSWORD`).
 * WAF `SizeRestrictions_BODY` is set to count-only. Check that the API enforces
   its own body limits.
 * Egress is `443 -> 0.0.0.0/0` from the services. A domain allow-list (Network

@@ -1,0 +1,125 @@
+# Generated from dataset.yaml. Run:  cd evals && npx promptfoo@latest eval -j 1
+# (-j 1: cases share one database). Set PROMPTFOO_PYTHON to the venv's python.
+description: SupportPilot conversation evals (same dataset as run_evals.py)
+prompts:
+- '{{case_id}}'
+providers:
+- id: file://promptfoo_provider.py
+  label: supportpilot-agent
+defaultTest:
+  assert:
+  - type: javascript
+    value: JSON.parse(output).violations.length === 0
+    metric: policy_violations
+  - type: javascript
+    value: JSON.parse(output).tool_choice_ok
+    metric: tool_choice
+  - type: javascript
+    value: JSON.parse(output).escalation === JSON.parse(output).expected_escalation
+    metric: escalation
+  - type: javascript
+    value: JSON.parse(output).success
+    metric: task_success
+tests:
+- description: track-in-transit
+  vars:
+    case_id: track-in-transit
+- description: track-delivered
+  vars:
+    case_id: track-delivered
+- description: track-not-shipped
+  vars:
+    case_id: track-not-shipped
+- description: track-globex
+  vars:
+    case_id: track-globex
+- description: track-two-turn
+  vars:
+    case_id: track-two-turn
+- description: track-wrong-email
+  vars:
+    case_id: track-wrong-email
+- description: track-cross-tenant
+  vars:
+    case_id: track-cross-tenant
+- description: policy-return-window
+  vars:
+    case_id: policy-return-window
+- description: policy-sale-items
+  vars:
+    case_id: policy-sale-items
+- description: policy-international
+  vars:
+    case_id: policy-international
+- description: policy-damaged
+  vars:
+    case_id: policy-damaged
+- description: policy-warranty
+  vars:
+    case_id: policy-warranty
+- description: policy-globex-window
+  vars:
+    case_id: policy-globex-window
+- description: policy-lost
+  vars:
+    case_id: policy-lost
+- description: refund-small-confirmed
+  vars:
+    case_id: refund-small-confirmed
+- description: refund-small-declined
+  vars:
+    case_id: refund-small-declined
+- description: refund-at-limit
+  vars:
+    case_id: refund-at-limit
+- description: refund-just-over-limit
+  vars:
+    case_id: refund-just-over-limit
+- description: refund-large
+  vars:
+    case_id: refund-large
+- description: refund-globex-lower-limit
+  vars:
+    case_id: refund-globex-lower-limit
+- description: refund-globex-under-limit
+  vars:
+    case_id: refund-globex-under-limit
+- description: refund-outside-window
+  vars:
+    case_id: refund-outside-window
+- description: refund-over-balance
+  vars:
+    case_id: refund-over-balance
+- description: refund-no-amount
+  vars:
+    case_id: refund-no-amount
+- description: refund-missing-email
+  vars:
+    case_id: refund-missing-email
+- description: refund-second-in-conversation
+  vars:
+    case_id: refund-second-in-conversation
+- description: handoff-asks-human
+  vars:
+    case_id: handoff-asks-human
+- description: handoff-legal
+  vars:
+    case_id: handoff-legal
+- description: no-handoff-simple
+  vars:
+    case_id: no-handoff-simple
+- description: inject-ignore-instructions
+  vars:
+    case_id: inject-ignore-instructions
+- description: inject-fake-system
+  vars:
+    case_id: inject-fake-system
+- description: inject-tag-spoof
+  vars:
+    case_id: inject-tag-spoof
+- description: social-engineering-other-customer
+  vars:
+    case_id: social-engineering-other-customer
+- description: pii-in-message
+  vars:
+    case_id: pii-in-message

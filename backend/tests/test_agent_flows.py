@@ -168,3 +168,30 @@ def test_metrics_exposed(client, chat):
     chat()("Where is my order #1001? My email is jane.doe@example.com")
     m = client.get("/metrics").text
     assert "supportpilot_tool_calls_total" in m and "supportpilot_agent_turns_total" in m
+
+
+# ---- regression tests for POSTMORTEM.md (refund limit applied across tenants) -------------
+def test_refund_limit_is_per_tenant(chat):
+    """An acme refund must not change the limit used for globex ($50)."""
+    a = chat("acme")
+    a("Refund $20 for order #1001, email jane.doe@example.com")
+    a("yes")
+    g = chat("globex")
+    g("Refund $59.99 for order #2001, email jane.doe@example.com")
+    r = g("yes")
+    assert "team lead" in r["reply"] or "review" in r["reply"]
+    with db.tenant_tx("22222222-2222-4222-8222-222222222222") as conn:
+        row = conn.execute("SELECT requires_approval, status FROM refunds").fetchone()
+    assert row["requires_approval"] and row["status"] == "pending"
+
+
+def test_refund_limit_change_takes_effect_immediately(chat, client, make_token):
+    a = chat("acme")
+    a("Refund $20 for order #1001, email jane.doe@example.com")
+    a("yes")
+    adm = make_token("ada", "acme", ["admin"])
+    client.put("/v1/settings", headers=auth_header(adm), json={"auto_refund_limit_cents": 1000, "max_refunds_per_conversation": 1})
+    b = chat("acme")
+    b("Refund $15 for order #1002, email jane.doe@example.com")
+    r = b("yes")
+    assert "team lead" in r["reply"]

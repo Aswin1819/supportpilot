@@ -257,17 +257,17 @@ class ToolExecutor:
                 "message": "Refund issued. Banks usually show it within 5-10 business days."}
 
 
-# Limits are configured in USD cents; orders can be in other currencies (CAD/EUR stores are
-# next on the roadmap). Convert once per currency and cache, to avoid recomputing on every call.
+# Limits are configured in USD cents; orders can be in other currencies.
 FX_FROM_USD = {"usd": 1.0, "cad": 1.36, "eur": 0.92}
-_limit_cache: dict[str, int] = {}
 
 
 def auto_limit_cents(tenant: dict, currency: str) -> int:
-    currency = currency.lower()
-    if currency not in _limit_cache:
-        _limit_cache[currency] = round(tenant["auto_refund_limit_cents"] * FX_FROM_USD.get(currency, 1.0))
-    return _limit_cache[currency]
+    """The tenant's automatic-refund limit in the order's currency.
+
+    Deliberately not cached: it is one multiplication, and the tenant row was just read in
+    this transaction. A process-level cache here once applied one tenant's limit to every
+    tenant and survived admin changes (see POSTMORTEM.md)."""
+    return round(tenant["auto_refund_limit_cents"] * FX_FROM_USD.get(currency.lower(), 1.0))
 
 
 _auto_max: dict[str, float] = {}

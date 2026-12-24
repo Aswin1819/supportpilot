@@ -1,6 +1,6 @@
 # SupportPilot eval report
 
-- Generated: 2026-12-24T14:31:50+00:00
+- Generated: 2026-12-24T14:40:45+00:00
 - LLM: **fake** — offline rule-based fake client; measures the harness, guardrails and tools, not model quality.
 - Integrations: emulated Shopify + Stripe
 - Dataset: `evals/dataset.yaml` (34 conversations)
