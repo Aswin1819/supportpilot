@@ -72,7 +72,7 @@ The API only speaks standard OIDC: JWKS signature check, `iss`, `aud`, `exp`, a 
 | Runs offline in CI, no service | 5 | 5 | 2 |
 | UI / model comparison | 2 | 4 | 5 |
 
-**Pick:** `evals/run_evals.py` is the gate, because the metrics that matter (policy violations, escalation correctness) are about *what happened in the database*, not just the text of the reply. `evals/promptfooconfig.yaml` wraps the same cases for promptfoo's UI. Langfuse belongs in production tracing later (step 10 of the roadmap in LEARNING.md).
+**Pick:** `evals/run_evals.py` is the gate, because the metrics that matter (policy violations, escalation correctness) are about *what happened in the database*, not just the text of the reply. `evals/promptfooconfig.yaml` wraps the same cases for promptfoo's UI. Langfuse belongs later, in production tracing of real conversations.
 
 ## D11. MCP server: same executor, tenant per deployment, explicit `confirm`
 

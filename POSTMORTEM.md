@@ -1,6 +1,6 @@
 # Postmortem: refunds above the approval limit auto-issued for a second tenant
 
-> **This is a deliberate exercise.** The bug was injected on purpose (commit `a6b213c`) to practise detection, response and write-up. It was reproduced on the local stack with emulated Stripe; no real money and no real customers were involved. Times are from the local run on 2026-12-24 (UTC). The format is the blameless one used in production.
+> **This is a deliberate exercise.** The bug was injected on purpose (commit `bb3c1c5`) to practise detection, response and write-up. It was reproduced on the local stack with emulated Stripe; no real money and no real customers were involved. Times are from the local run on 2026-12-24 (UTC). The format is the blameless one used in production.
 
 | | |
 |---|---|
@@ -33,11 +33,11 @@ A performance change ("cache currency-converted refund limits") added a module-l
 
 | Time | Event |
 |---|---|
-| 14:37 | `a6b213c` "perf: cache currency-converted refund limits" applied; `pytest` green |
+| 14:37 | `bb3c1c5` "perf: cache currency-converted refund limits" applied; `pytest` green |
 | 14:38 | Eval run fails the gate: 1 violation in `refund-globex-lower-limit` |
 | 14:39 | Reproduced on the live API; `refund_auto_max_ratio{tenant="globex"}` = 1.1998, error log `refund_auto_over_limit` |
 | 14:39 | Mitigation in a real incident: roll back the API service (RUNBOOK §Rollback), or set the Globex `auto_refund_limit_cents` to 0 so that every refund needs approval (it would not have helped here because of the cache, which is why rollback comes first) |
-| 14:40 | Fix: remove the cache; regression tests added; both fail on `a6b213c` and pass on the fix |
+| 14:40 | Fix: remove the cache; regression tests added; both fail on `bb3c1c5` and pass on the fix |
 | 14:41 | Evals 34/34, violation rate 0%; chaos eval run also 34/34 |
 
 ## Root cause
