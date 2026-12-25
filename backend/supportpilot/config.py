@@ -29,7 +29,14 @@ def _db_url(user_var: str, password_var: str, default: str) -> str:
         host=os.environ["DB_HOST"], port=os.getenv("DB_PORT", "5432"), dbname=os.getenv("DB_NAME", "supportpilot"),
         user=os.getenv(user_var, "supportpilot_app"), password=os.getenv(password_var, ""),
         sslmode=os.getenv("DB_SSLMODE", "require"),
+        # verify-full needs the CA bundle; the image ships the RDS global bundle (see Dockerfile).
+        **({"sslrootcert": os.environ["DB_SSLROOTCERT"]} if os.getenv("DB_SSLROOTCERT") else {}),
     )
+
+
+# Public development key; never valid outside LOCAL_ENVIRONMENTS.
+DEV_PII_VAULT_KEY = "ZGV2LW9ubHktcGlpLXZhdWx0LWtleS0zMmJ5dGVzISE="
+LOCAL_ENVIRONMENTS = frozenset({"local", "compose", "test", "ci"})
 
 
 @dataclass(frozen=True)
@@ -84,10 +91,9 @@ class Settings:
     oidc_jwks_url: str | None = field(default_factory=lambda: os.getenv("OIDC_JWKS_URL") or None)
     oidc_audience: str = field(default_factory=lambda: os.getenv("OIDC_AUDIENCE", "supportpilot-api"))
 
-    # PII vault encryption key (Fernet, urlsafe base64 32 bytes). Dev default is NOT secret.
-    pii_vault_key: str = field(
-        default_factory=lambda: os.getenv("PII_VAULT_KEY", "ZGV2LW9ubHktcGlpLXZhdWx0LWtleS0zMmJ5dGVzISE=")
-    )
+    # PII vault encryption key (Fernet, urlsafe base64 32 bytes). The dev default is public
+    # and is refused outside local environments (see `check_production_safety`).
+    pii_vault_key: str = field(default_factory=lambda: os.getenv("PII_VAULT_KEY") or DEV_PII_VAULT_KEY)
 
     cors_origins: tuple[str, ...] = field(
         default_factory=lambda: tuple(
@@ -100,12 +106,36 @@ class Settings:
         default_factory=lambda: os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT") or None
     )
 
+    # Show tool calls and guardrail hits to the customer widget (a demo feature). Off by
+    # default outside local environments.
+    expose_agent_trace: bool = field(
+        default_factory=lambda: os.getenv(
+            "EXPOSE_AGENT_TRACE", "true" if os.getenv("ENVIRONMENT", "local") in LOCAL_ENVIRONMENTS else "false"
+        ).lower() == "true"
+    )
+
     # Agent guardrails
     max_tool_calls_per_turn: int = field(default_factory=lambda: int(os.getenv("MAX_TOOL_CALLS_PER_TURN", "6")))
 
     # MCP server
     mcp_tenant: str = field(default_factory=lambda: os.getenv("MCP_TENANT", "acme"))
     mcp_bearer_token: str | None = field(default_factory=lambda: os.getenv("MCP_BEARER_TOKEN") or None)
+
+    @property
+    def is_local(self) -> bool:
+        return self.environment in LOCAL_ENVIRONMENTS
+
+    def check_production_safety(self, *, mcp: bool = False) -> None:
+        """Fail fast at startup when a deployed environment still has development defaults."""
+        if self.is_local:
+            return
+        problems = []
+        if self.pii_vault_key == DEV_PII_VAULT_KEY:
+            problems.append("PII_VAULT_KEY is the public development key")
+        if mcp and not self.mcp_bearer_token:
+            problems.append("MCP_BEARER_TOKEN is not set, so the MCP server would accept anyone")
+        if problems:
+            raise RuntimeError(f"Refusing to start in environment {self.environment!r}: " + "; ".join(problems))
 
     @property
     def use_real_shopify(self) -> bool:

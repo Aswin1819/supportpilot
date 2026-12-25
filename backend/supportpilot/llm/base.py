@@ -18,6 +18,11 @@ class LLMResponse:
     provider: str = "fake"
 
 
+class LLMUnavailable(RuntimeError):
+    """The model backend cannot serve requests right now (login expired, budget used up...).
+    The API answers 503 with a generic message; the detail goes to the logs."""
+
+
 class LLMClient(Protocol):
     name: str
 

@@ -81,3 +81,12 @@ def test_logs_are_redacted(capsys):
     out = capsys.readouterr().out
     assert "jane.doe@example.com" not in out and "+14155550101" not in out
     assert "[EMAIL]" in out
+
+
+def test_log_redaction_keeps_trace_ids_but_masks_message_pii():
+    from supportpilot.observability import _redact_processor
+
+    trace_id = "0561a4111111111111111f006bce816a"  # contains a card-like digit run
+    out = _redact_processor(None, "info", {"trace_id": trace_id, "event": "card 4111 1111 1111 1111"})
+    assert out["trace_id"] == trace_id
+    assert "4111 1111 1111 1111" not in out["event"]

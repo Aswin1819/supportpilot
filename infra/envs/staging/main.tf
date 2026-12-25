@@ -14,8 +14,9 @@ locals {
 
   # Non-secret settings shared by the backend services.
   common_env = {
-    APP_ENV   = var.environment
-    LOG_LEVEL = "info"
+    ENVIRONMENT        = var.environment # enables the production-safety checks at startup
+    LOG_LEVEL          = "info"
+    EXPOSE_AGENT_TRACE = "false" # don't show tool inputs and guardrail details to customers
   }
 
   oidc_env = {
@@ -26,11 +27,12 @@ locals {
   # Connection settings for the RLS-bound app role. The password comes from
   # Secrets Manager (see `secrets` below), never from here.
   db_env = {
-    DB_HOST    = module.database.address
-    DB_PORT    = tostring(module.database.port)
-    DB_NAME    = module.database.db_name
-    DB_USER    = local.app_db_username
-    DB_SSLMODE = "verify-full" # TLS plus hostname check against the RDS CA bundle
+    DB_HOST        = module.database.address
+    DB_PORT        = tostring(module.database.port)
+    DB_NAME        = module.database.db_name
+    DB_USER        = local.app_db_username
+    DB_SSLMODE     = "verify-full" # TLS plus hostname check against the RDS CA bundle
+    DB_SSLROOTCERT = "/etc/ssl/certs/rds-global-bundle.pem"
   }
 
   secret_arns = module.secrets.secret_arns
@@ -221,7 +223,9 @@ module "mcp" {
   target_group_arn   = module.alb.target_group_arns["mcp"]
 
   environment = merge(local.common_env, local.oidc_env, local.db_env, {
-    PORT = tostring(local.ports.mcp)
+    PORT       = tostring(local.ports.mcp)
+    MCP_HOST   = "0.0.0.0" # behind the ALB; the bearer token below is required
+    MCP_TENANT = var.mcp_tenant
   })
 
   # The MCP server runs the Shopify/Stripe tools and reads tenant data. It does
@@ -230,6 +234,7 @@ module "mcp" {
     STRIPE_SECRET_KEY    = { arn = local.secret_arns["STRIPE_SECRET_KEY"] }
     SHOPIFY_ACCESS_TOKEN = { arn = local.secret_arns["SHOPIFY_ACCESS_TOKEN"] }
     PII_VAULT_KEY        = { arn = local.secret_arns["PII_VAULT_KEY"] }
+    MCP_BEARER_TOKEN     = { arn = local.secret_arns["MCP_BEARER_TOKEN"] }
     DB_PASSWORD          = { arn = local.secret_arns["APP_DB_PASSWORD"], json_key = "password" }
   }
   secrets_kms_key_arns = [module.kms_data.key_arn]

@@ -48,9 +48,14 @@ PII_REDACTIONS = Counter("supportpilot_pii_redactions_total", "PII values redact
 
 
 # ------------------------------------------------------------------ logging
+# Machine-generated identifiers: never PII, and hex/uuid digit runs can look like card
+# numbers to the redactor (a trace id once logged as "0561a[CARD]f006...").
+_NO_REDACT_KEYS = frozenset({"trace_id", "span_id", "request_id", "timestamp", "conversation_id", "tenant"})
+
+
 def _redact_processor(_logger: Any, _method: str, event_dict: dict) -> dict:
     for k, v in list(event_dict.items()):
-        if isinstance(v, str):
+        if isinstance(v, str) and k not in _NO_REDACT_KEYS:
             event_dict[k] = redact_text(v)
     return event_dict
 

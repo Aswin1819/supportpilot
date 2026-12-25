@@ -36,7 +36,7 @@ services:
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: supportpilot
-    ports: ["5504:5432"]
+    ports: ["127.0.0.1:5504:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
@@ -58,7 +58,7 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
       KC_HEALTH_ENABLED: "true"
-    ports: ["8304:8080"]
+    ports: ["127.0.0.1:8304:8080"]
     volumes: ["./deploy/keycloak:/opt/keycloak/data/import:ro"]
     healthcheck:
       test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
@@ -68,7 +68,7 @@ services:
   api:
     build: ./backend
     environment: *app-env
-    ports: ["8104:8104"]
+    ports: ["127.0.0.1:8104:8104"]
     depends_on:
       migrate: {condition: service_completed_successfully}
       keycloak: {condition: service_healthy}
@@ -83,7 +83,7 @@ services:
       MCP_PORT: "8204"
       MCP_TENANT: acme
       MCP_BEARER_TOKEN: ${MCP_BEARER_TOKEN:-dev-mcp-token}
-    ports: ["8204:8204"]
+    ports: ["127.0.0.1:8204:8204"]
     depends_on:
       migrate: {condition: service_completed_successfully}
 
@@ -94,13 +94,13 @@ services:
         NEXT_PUBLIC_API_URL: http://localhost:8104
         NEXT_PUBLIC_OIDC_ISSUER: http://localhost:8304/realms/supportpilot
         NEXT_PUBLIC_OIDC_CLIENT_ID: supportpilot-web
-    ports: ["3104:3104"]
+    ports: ["127.0.0.1:3104:3104"]
     depends_on: [api]
 
   jaeger:
     image: jaegertracing/all-in-one:1.62.0
     environment: {COLLECTOR_OTLP_ENABLED: "true"}
-    ports: ["16686:16686"]
+    ports: ["127.0.0.1:16686:16686"]
 
 volumes:
   pgdata:

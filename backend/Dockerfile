@@ -5,6 +5,8 @@ WORKDIR /app
 COPY pyproject.toml ./
 COPY supportpilot ./supportpilot
 COPY devidp ./devidp
+# CA bundle for DB_SSLMODE=verify-full against Amazon RDS (path set by DB_SSLROOTCERT in Terraform).
+ADD --chmod=644 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /etc/ssl/certs/rds-global-bundle.pem
 RUN pip install . && useradd --uid 10001 --no-create-home app
 USER 10001
 EXPOSE 8104 8204

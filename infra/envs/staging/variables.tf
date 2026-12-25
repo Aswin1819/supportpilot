@@ -209,3 +209,9 @@ variable "existing_github_oidc_provider_arn" {
   type    = string
   default = null
 }
+
+variable "mcp_tenant" {
+  description = "Tenant slug the MCP server acts for (one tenant per MCP deployment)."
+  type        = string
+  default     = "acme"
+}

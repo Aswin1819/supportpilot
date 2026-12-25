@@ -7,8 +7,11 @@ Ops:                        /healthz, /readyz, /metrics
 
 from __future__ import annotations
 
+import json
+import re
 import time
 import uuid
+from datetime import UTC, datetime
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -22,7 +25,7 @@ from .agent.tools import execute_refund
 from .auth import Principal, current_principal, require
 from .config import get_settings
 from .integrations.adapters import get_integrations
-from .llm.base import LLMClient, get_llm_client
+from .llm.base import LLMClient, LLMUnavailable, get_llm_client
 from .observability import get_logger, tracer
 
 log = get_logger("supportpilot.api")
@@ -58,6 +61,7 @@ class SettingsIn(BaseModel):
 def create_app() -> FastAPI:
     observability.configure("supportpilot-api")
     s = get_settings()
+    s.check_production_safety()
     app = FastAPI(title="SupportPilot API", version="0.1.0")
     app.add_middleware(CORSMiddleware, allow_origins=list(s.cors_origins), allow_credentials=False,
                        allow_methods=["GET", "POST", "PUT"], allow_headers=["Authorization", "Content-Type"])
@@ -124,14 +128,13 @@ def create_app() -> FastAPI:
             r = handle_customer_message(t, str(cid), body.text, llm_client())
         except KeyError:
             raise HTTPException(404, "conversation not found") from None
-        except RuntimeError as e:
-            # The model backend is unavailable (e.g. expired Claude Code login, call budget
-            # used up). The turn's transaction rolled back, so nothing was half-done.
-            if type(e).__name__ in ("ClaudeCodeUnavailable", "LLMCallBudgetExceeded"):
-                log.error("llm_unavailable", error=str(e))
-                raise HTTPException(503, f"The assistant is unavailable: {e}") from None
-            raise
-        return {"reply": r.reply, "status": r.status, "pending_confirmation": r.pending_confirmation, "events": r.events}
+        except LLMUnavailable as e:
+            # The model backend failed before any tool ran, so the turn rolled back. (If tools had
+            # already run, the loop commits them and returns a fallback reply instead.)
+            log.error("llm_unavailable", tenant=slug, error=str(e))
+            raise HTTPException(503, "The assistant is unavailable right now. Please try again shortly.") from None
+        events = r.events if s.expose_agent_trace else []
+        return {"reply": r.reply, "status": r.status, "pending_confirmation": r.pending_confirmation, "events": events}
 
     # ------------------------------------------------------------------ staff
     @app.get("/v1/me")
@@ -249,13 +252,11 @@ def create_app() -> FastAPI:
     return app
 
 
-def _now():
-    from datetime import UTC, datetime
-
+def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def _text_of(content) -> str:
+def _text_of(content: str | list[dict]) -> str:
     if isinstance(content, str):
         return content
     return "\n".join(b.get("text", "") for b in content if b.get("type") == "text")
@@ -265,8 +266,6 @@ def _flatten(m: dict) -> list[dict]:
     """Turn stored API-shaped messages into simple rows for the console (already redacted)."""
     c, role, at = m["content"], m["role"], m["created_at"]
     if isinstance(c, str):
-        import re
-
         mm = re.search(r"<customer_message>\n?(.*?)\n?</customer_message>", c, re.S)
         return [{"role": "user", "content": mm.group(1) if mm else c, "created_at": at}]
     out = []
@@ -275,8 +274,6 @@ def _flatten(m: dict) -> list[dict]:
         if t == "text" and b.get("text"):
             out.append({"role": role, "content": b["text"], "created_at": at})
         elif t == "tool_use":
-            import json
-
             out.append({"role": "tool", "tool_name": b["name"], "content": "call " + json.dumps(b.get("input", {})), "created_at": at})
         elif t == "tool_result":
             content = b.get("content")

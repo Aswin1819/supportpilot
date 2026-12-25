@@ -19,8 +19,12 @@ from fastapi import Depends, HTTPException, Request
 
 from . import db
 from .config import get_settings
+from .observability import get_logger
 
 ROLE_ORDER = ("agent", "supervisor", "admin")
+
+
+log = get_logger(__name__)
 
 
 @dataclass
@@ -65,10 +69,14 @@ def verify_token(token: str) -> dict:
             token, key, algorithms=["RS256"], audience=s.oidc_audience, issuer=s.oidc_issuer,
             options={"require": ["exp", "iat", "iss", "sub"]}, leeway=30,
         )
+    except jwt.ExpiredSignatureError as e:
+        raise HTTPException(401, "token expired") from e
     except jwt.PyJWTError as e:
-        raise HTTPException(401, f"invalid token: {e}") from e
+        log.info("token_rejected", reason=str(e))
+        raise HTTPException(401, "invalid token") from e
     except Exception as e:  # JWKS unreachable, etc.
-        raise HTTPException(401, f"token verification failed: {type(e).__name__}") from e
+        log.warning("token_verification_error", error=type(e).__name__)
+        raise HTTPException(401, "token verification failed") from e
 
 
 def current_principal(request: Request) -> Principal:

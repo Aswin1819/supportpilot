@@ -42,9 +42,10 @@ def is_affirmative(text: str) -> bool:
     t = (text or "").strip()
     if not AFFIRMATIVE.search(t):
         return False
-    # "yes but don't refund yet" is not a confirmation.
+    # "yes but don't refund yet" is not a confirmation, and neither is a question that
+    # merely starts with "ok" ("ok, what's the status?").
     rest = AFFIRMATIVE.sub("", t, count=1)
-    return not NEGATIVE.search(rest)
+    return not NEGATIVE.search(rest) and "?" not in rest
 
 
 IRREVERSIBLE_TOOLS = {"issue_refund"}

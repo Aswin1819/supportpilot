@@ -11,7 +11,7 @@ variable "kms_key_arn" {
 variable "external_secret_names" {
   description = "Secrets whose values are set out-of-band (Terraform creates no version)."
   type        = list(string)
-  default     = ["ANTHROPIC_API_KEY", "STRIPE_SECRET_KEY", "SHOPIFY_ACCESS_TOKEN", "PII_VAULT_KEY"]
+  default     = ["ANTHROPIC_API_KEY", "STRIPE_SECRET_KEY", "SHOPIFY_ACCESS_TOKEN", "PII_VAULT_KEY", "MCP_BEARER_TOKEN"]
 }
 
 variable "recovery_window_in_days" {

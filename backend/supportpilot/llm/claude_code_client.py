@@ -42,7 +42,7 @@ import uuid
 from typing import Any
 
 from ..observability import LLM_LATENCY, LLM_TOKENS, get_logger
-from .base import LLMResponse
+from .base import LLMResponse, LLMUnavailable
 
 TRANSIENT = ("server_error", "overloaded", "rate_limit", "api_error", "timeout")
 
@@ -52,11 +52,11 @@ SERVER = "supportpilot"
 PREFIX = f"mcp__{SERVER}__"
 
 
-class ClaudeCodeUnavailable(RuntimeError):
+class ClaudeCodeUnavailable(LLMUnavailable):
     """The Claude Code login is missing/expired, or the session would bill an API key."""
 
 
-class LLMCallBudgetExceeded(RuntimeError):
+class LLMCallBudgetExceeded(LLMUnavailable):
     """More model calls than allowed for this process (protects the user's subscription)."""
 
 

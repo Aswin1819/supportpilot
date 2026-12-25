@@ -18,11 +18,15 @@ from .redaction import PiiVault, redact_text
 
 
 def _fernet() -> Fernet:
-    # Accept either a real Fernet key or any string (derive a key from it for dev convenience).
-    raw = get_settings().pii_vault_key.encode()
+    """Fernet for the PII vault. Locally any non-empty passphrase is accepted (a key is
+    derived from it); deployed environments must supply a real Fernet key."""
+    s = get_settings()
+    raw = s.pii_vault_key.encode()
     try:
         return Fernet(raw)
-    except Exception:
+    except ValueError:
+        if not s.is_local or not raw:
+            raise RuntimeError("PII_VAULT_KEY must be a Fernet key (Fernet.generate_key())") from None
         return Fernet(base64.urlsafe_b64encode(hashlib.sha256(raw).digest()))
 
 
@@ -109,6 +113,24 @@ def refunded_or_reserved_cents(conn: psycopg.Connection, order_id: str) -> int:
         (order_id,),
     ).fetchone()
     return int(row["s"])
+
+
+def auto_refunded_cents(conn: psycopg.Connection, order_id: str) -> int:
+    """Money on this order refunded (or being refunded) without a human approval. The automatic
+    limit applies to this running total, so splitting a large refund into small ones (across
+    conversations or MCP calls) still goes to the approval queue."""
+    row = conn.execute(
+        "SELECT coalesce(sum(amount_cents), 0) AS s FROM refunds WHERE order_id = %s "
+        "AND NOT requires_approval AND status IN ('pending', 'executed')",
+        (order_id,),
+    ).fetchone()
+    return int(row["s"])
+
+
+def lock_order(conn: psycopg.Connection, tenant_id: str, order_id: str) -> None:
+    """Serialize refund decisions per order until the transaction ends, so two conversations
+    can't both pass the balance and limit checks before either inserts its refund."""
+    conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"refund:{tenant_id}:{order_id}",))
 
 
 def insert_refund(conn: psycopg.Connection, **f) -> dict:

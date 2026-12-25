@@ -20,10 +20,12 @@ Run:  python -m supportpilot.mcp_server
 from __future__ import annotations
 
 import json
+import os
 import secrets
 
 import uvicorn
 from mcp.server.mcpserver import MCPServer
+from starlette.applications import Starlette
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
@@ -97,10 +99,9 @@ class StaticBearer(BaseHTTPMiddleware):
         return await call_next(request)
 
 
-def build_app():
-    import os
-
+def build_app() -> Starlette:
     s = get_settings()
+    s.check_production_safety(mcp=True)  # no token outside local -> refuse to start
     # `host` feeds the SDK's DNS-rebinding protection (allowed Host headers).
     app = server.streamable_http_app(streamable_http_path="/mcp", host=os.getenv("MCP_HOST", "127.0.0.1"))
     app.add_middleware(StaticBearer, token=s.mcp_bearer_token)
@@ -108,10 +109,8 @@ def build_app():
 
 
 def main() -> None:
-    import os
-
     observability.configure("supportpilot-mcp")
-    uvicorn.run(build_app(), host=os.getenv("MCP_HOST", "127.0.0.1"), port=int(os.getenv("MCP_PORT", "8204")))
+    uvicorn.run(build_app(), host=os.getenv("MCP_HOST", "127.0.0.1"), port=int(os.getenv("MCP_PORT") or os.getenv("PORT") or "8204"))
 
 
 if __name__ == "__main__":

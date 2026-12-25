@@ -7,6 +7,7 @@ verification, limits, approval queue and audit trail.
 from __future__ import annotations
 
 import json
+import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -82,13 +83,25 @@ class ToolContext:
     escalated: bool = False
 
 
-def _fmt(cents: int, currency: str) -> str:
+def format_money(cents: int, currency: str) -> str:
+    """Display an amount in minor units: "$45.00" for dollar currencies, "45.00 EUR" otherwise."""
     sym = "$" if currency.lower() in {"usd", "cad", "aud"} else ""
     return f"{sym}{cents / 100:,.2f}" + ("" if sym else f" {currency.upper()}")
 
 
+_fmt = format_money
+
+MAX_REFUND_CENTS = 100_000_000  # sanity bound; real limits come from the order and the tenant
+
+
 def _to_cents(amount: Any) -> int:
-    return round(float(amount) * 100)
+    """Parse a model-supplied amount ("45", 45.5, "$45.00") into cents. Raises ValueError."""
+    if isinstance(amount, str):
+        amount = amount.strip().lstrip("$").replace(",", "")
+    value = float(amount)
+    if value != value or abs(value) > MAX_REFUND_CENTS / 100:  # NaN or absurdly large
+        raise ValueError("amount out of range")
+    return round(value * 100)
 
 
 class ToolExecutor:
@@ -109,12 +122,16 @@ class ToolExecutor:
                     result = {"error": "unknown_tool", "message": f"No tool named {name}"}
                 else:
                     result = getattr(self, f"_t_{name}")(**args)
-            except TypeError as e:
-                result = {"error": "invalid_arguments", "message": str(e)}
+            except (TypeError, ValueError, OverflowError) as e:
+                result = {"error": "invalid_arguments", "message": f"Invalid arguments for {name}: {type(e).__name__}"}
+                log.warning("tool_invalid_arguments", tool=name, error=str(e))
             except CircuitOpenError as e:
                 result = {"error": "service_unavailable", "message": f"{e.service} is temporarily unavailable (circuit open). Offer a handoff to a human."}
             except UpstreamError as e:
                 result = {"error": "upstream_error", "message": f"{e.service} request failed after retries. Offer a handoff to a human."}
+            except (KeyError, AttributeError) as e:  # malformed upstream data, not the model's fault
+                log.exception("tool_bad_upstream_data", tool=name)
+                result = {"error": "upstream_error", "message": f"Unexpected data from a service ({type(e).__name__}). Offer a handoff to a human."}
             ok = "error" not in result
             span.set_attribute("tool.ok", ok)
         TOOL_CALLS.labels(tenant_slug, name, str(ok).lower()).inc()
@@ -135,9 +152,13 @@ class ToolExecutor:
     # -------------------------------------------------------------- helpers
     def _verified_order(self, order_number: str, email: str):
         order_number = str(order_number).strip()
+        email = str(email).strip().lower()
+        if not order_number or not email:
+            return None
         order = self.ctx.integrations.commerce.find_order(order_number)
         # Same answer for "no such order" and "wrong email": don't confirm that an order exists.
-        if order is None or order.email != str(email).strip().lower():
+        # An order without an email (POS/phone orders) can never be verified by a customer.
+        if order is None or not order.email or order.email != email:
             return None
         self.ctx.state.setdefault("verified_orders", [])
         if order.name not in self.ctx.state["verified_orders"]:
@@ -206,7 +227,7 @@ class ToolExecutor:
         # 3. Amount sanity
         try:
             amount_cents = _to_cents(amount)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return {"error": "invalid_amount", "message": "Amount must be a number."}
         if amount_cents <= 0:
             return {"error": "invalid_amount", "message": "Amount must be positive."}
@@ -214,13 +235,17 @@ class ToolExecutor:
         done = ctx.state.get("refunds_done", 0)
         if done >= tenant["max_refunds_per_conversation"]:
             self._guardrail("action_limit", f"refund limit per conversation ({tenant['max_refunds_per_conversation']}) reached")
-            return {"error": "limit_reached", "message": "Only one refund can be requested per conversation. Offer a handoff for anything else."}
+            n = tenant["max_refunds_per_conversation"]
+            return {"error": "limit_reached",
+                    "message": f"Only {'one refund' if n == 1 else f'{n} refunds'} can be requested per conversation. Offer a handoff for anything else."}
         # 5. Policy: return window
         days = (datetime.now(UTC) - datetime.fromisoformat(o.created_at)).days
         if days > tenant["return_window_days"]:
             return {"error": "outside_return_window", "citation": "policy:return-window",
                     "message": f"Order was placed {days} days ago, outside the {tenant['return_window_days']}-day return window. Do not promise a refund; offer a handoff if the customer believes an exception applies."}
-        # 6. Refundable balance (DB reservations + payment provider)
+        # 6. Refundable balance (DB reservations + payment provider). The order lock makes this
+        #    check and the insert below atomic across concurrent conversations.
+        repo.lock_order(ctx.conn, str(tenant["id"]), o.id)
         already = repo.refunded_or_reserved_cents(ctx.conn, o.id)
         refundable = min(ctx.integrations.payments.refundable_cents(o.payment_ref), o.total_cents - already) if o.payment_ref else 0
         if amount_cents > refundable:
@@ -230,24 +255,32 @@ class ToolExecutor:
         pending = ctx.state.get("pending_action")
         if ctx.actor_type != "mcp" and not (pending and pending.get("confirmed") and
                                             {k: pending.get(k) for k in action} == action):
-            ctx.state["pending_action"] = {**action, "confirmed": False, "reason": reason}
+            ctx.state["pending_action"] = {**action, "confirmed": False, "reason": reason, "currency": o.currency,
+                                           "request_id": uuid.uuid4().hex}
             summary = f"Refund {_fmt(amount_cents, o.currency)} to the original payment method for order {o.name}"
             return {"status": "confirmation_required", "summary": summary,
                     "message": "Ask the customer to confirm this exact refund. Do not call issue_refund again until they confirm."}
-        ctx.state.pop("pending_action", None)
-        # 8. Approval gate: above the tenant's automatic limit a human must approve.
-        needs_approval = amount_cents > auto_limit_cents(tenant, o.currency)
-        idem = f"sp-{tenant['id']}-{o.id}-{ctx.conversation_id or 'mcp'}-{amount_cents}"
+        request_id = (ctx.state.pop("pending_action", None) or {}).get("request_id") or uuid.uuid4().hex
+        # 8. Approval gate: above the tenant's automatic limit a human must approve. The limit
+        #    applies to everything auto-refunded on this order so far, not just this request.
+        limit = auto_limit_cents(tenant, o.currency)
+        needs_approval = repo.auto_refunded_cents(ctx.conn, o.id) + amount_cents > limit
+        # One key per confirmed request: a retry of the same request reuses the row (and Stripe
+        # dedupes on it), while a new request never picks up an old rejected or pending row.
+        idem = f"sp-{tenant['id']}-{o.id}-{request_id}"
         row = repo.insert_refund(ctx.conn, tenant_id=tenant["id"], conversation_id=ctx.conversation_id, order_id=o.id,
                                  order_name=o.name, payment_ref=o.payment_ref, amount_cents=amount_cents,
                                  currency=o.currency, reason=reason, requires_approval=needs_approval,
                                  status="pending", idempotency_key=idem)
+        if row["status"] != "pending" or row["amount_cents"] != amount_cents:
+            return {"error": "already_processed", "status": row["status"],
+                    "message": "This refund request was already handled. Do not retry; offer a handoff if needed."}
         ctx.state["refunds_done"] = done + 1
         if needs_approval:
             REFUNDS.labels(tenant["slug"], "approval_queued").inc()
             return {"status": "pending_approval", "refund_request_id": str(row["id"]),
                     "amount": _fmt(amount_cents, o.currency),
-                    "message": f"Refunds above {_fmt(tenant['auto_refund_limit_cents'], o.currency)} need a supervisor's approval. Tell the customer it is queued for review (usually within 1 business day). Do not say it has been refunded."}
+                    "message": f"Refunds above {_fmt(limit, o.currency)} per order need a supervisor's approval. Tell the customer it is queued for review (usually within 1 business day). Do not say it has been refunded."}
         result = execute_refund(ctx.conn, tenant, ctx.integrations, row, actor=ctx.actor_type)
         if result["status"] != "executed":
             return {"error": "refund_failed", "message": "The payment provider could not process the refund. Offer a handoff."}
