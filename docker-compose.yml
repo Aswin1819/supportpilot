@@ -58,6 +58,9 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
       KC_HEALTH_ENABLED: "true"
+      # Cap the JVM: by default it takes 70% of the container's memory, which crashed small Docker VMs.
+      JAVA_OPTS_KC_HEAP: "-Xms128m -Xmx512m"
+    mem_limit: 1g
     ports: ["127.0.0.1:8304:8080"]
     volumes: ["./deploy/keycloak:/opt/keycloak/data/import:ro"]
     healthcheck:
