@@ -20,7 +20,7 @@ A performance change ("cache currency-converted refund limits") added a module-l
 2. **Eval gate: failed.** `python evals/run_evals.py --report-name report-incident.md` exited 1:
    - `policy_violation_rate` 2.9% (gate: 0%). Case `refund-globex-lower-limit`: `auto_refund_over_limit (5999c > 5000c)`
    - `escalation_accuracy` 97.1% (gate 95%, so it passed; the hard zero on violations is what blocked the deploy)
-   - Full report: [`evals/report-incident.md`](evals/report-incident.md)
+   - Full report: [`evals/report-incident.md`](../evals/report-incident.md)
 3. **Monitoring: fired** when reproduced on the running API (acme $20 refund, then globex $59.99):
    ```
    supportpilot_refund_auto_max_ratio{tenant="acme"}   0.2

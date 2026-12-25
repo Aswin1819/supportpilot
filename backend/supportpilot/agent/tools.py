@@ -434,7 +434,7 @@ def auto_limit_cents(tenant: dict, currency: str) -> int:
 
     Deliberately not cached: it is one multiplication, and the tenant row was just read in
     this transaction. A process-level cache here once applied one tenant's limit to every
-    tenant and survived admin changes (see POSTMORTEM.md)."""
+    tenant and survived admin changes (see docs/POSTMORTEM.md)."""
     return round(tenant["auto_refund_limit_cents"] * FX_FROM_USD.get(currency.lower(), 1.0))
 
 
@@ -442,7 +442,7 @@ _auto_max: dict[str, float] = {}
 
 
 def _track_auto_ratio(tenant: dict, amount_cents: int) -> None:
-    """Monitoring signal used in POSTMORTEM.md: the largest auto-refund as a fraction of the
+    """Monitoring signal used in docs/POSTMORTEM.md: the largest auto-refund as a fraction of the
     limit. Anything above 1.0 means money moved without the approval the policy requires."""
     limit = max(tenant["auto_refund_limit_cents"], 1)
     ratio = amount_cents / limit

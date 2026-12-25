@@ -341,9 +341,9 @@ One metric deserves a mention: `supportpilot_refund_auto_max_ratio` is the large
 
 ## 4.7 Infrastructure (AWS, Terraform)
 
-**Folder:** `infra/`. Written and validated only. **Never planned or applied.**
+**Folder:** `infra/terraform/`. Written and validated only. **Never planned or applied.**
 
-```mermaid infra "Figure 8. Staging deployment on AWS, as written in infra/envs/staging. The services and the database sit in private subnets; only the load balancer is public. Nothing has been applied."
+```mermaid infra "Figure 8. Staging deployment on AWS, as written in infra/terraform/envs/staging. The services and the database sit in private subnets; only the load balancer is public. Nothing has been applied."
 flowchart TB
   user([Internet]) --> waf["AWS WAF<br/>managed rules + rate limit"]
   waf --> alb["Load balancer (HTTPS)<br/>/v1/* → api · /mcp → mcp · rest → web<br/>/metrics blocked"]
@@ -374,11 +374,11 @@ The main choices:
 - **GitHub deploys through OIDC.** No long-lived AWS keys stored in GitHub.
 - **Migrations run as a one-off ECS task** with the admin database user. The app services use the low-privilege app user.
 
-Estimated staging cost: about $185–240 per month (see `infra/README.md`).
+Estimated staging cost: about $185–240 per month (see `infra/terraform/README.md`).
 
 # 5. Key decisions and tradeoffs
 
-These come from `DECISIONS.md`, where each one has a scored table. In short:
+These come from `docs/DECISIONS.md`, where each one has a scored table. In short:
 
 | # | Decision | Why | What would change it |
 |---|---|---|---|
@@ -494,7 +494,7 @@ The chaos run matters. It injected 429s into 10% of Shopify and Stripe calls and
 
 # 8. The postmortem story
 
-This bug was injected on purpose, to practise detection, response and write-up. Full write-up: `POSTMORTEM.md`.
+This bug was injected on purpose, to practise detection, response and write-up. Full write-up: `docs/POSTMORTEM.md`.
 
 **The change.** A "performance" commit (`bb3c1c5`) cached the currency-converted refund limit in a module-level dictionary, **keyed by currency only**.
 
@@ -579,4 +579,4 @@ Do these in order. Each one teaches one idea from this guide.
 6. **Re-inject the postmortem bug.** Apply `git show bb3c1c5` again. Confirm the old tests stay green, the eval gate fails, and the regression tests catch it.
 7. **Add a tool.** Write `cancel_order` for unfulfilled orders. It is irreversible, so give it a limit, a confirmation and audit events. Add three eval cases: happy path, already shipped, and injection.
 8. **Run real Claude.** Sign in to Claude Code, then run the evals with `--provider claude_code --subset real`. Compare with the fake model. Which cases does Claude handle better, and does any guardrail counter fire?
-9. **Review the deployment.** In `infra/envs/staging/main.tf`, list every secret, who can read it, and how it reaches the container.
+9. **Review the deployment.** In `infra/terraform/envs/staging/main.tf`, list every secret, who can read it, and how it reaches the container.

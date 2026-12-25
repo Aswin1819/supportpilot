@@ -199,7 +199,7 @@ def test_metrics_exposed(client, chat):
     assert "supportpilot_tool_calls_total" in m and "supportpilot_agent_turns_total" in m
 
 
-# ---- regression tests for POSTMORTEM.md (refund limit applied across tenants) -------------
+# ---- regression tests for docs/POSTMORTEM.md (refund limit applied across tenants) -------------
 def test_refund_limit_is_per_tenant(chat):
     """An acme refund must not change the limit used for globex ($50)."""
     a = chat("acme")

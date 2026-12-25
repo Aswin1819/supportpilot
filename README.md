@@ -92,12 +92,12 @@ Set `SHOPIFY_SHOP_DOMAIN` + `SHOPIFY_ACCESS_TOKEN` (dev store custom app, `read_
 ## Docs
 
 - [`docs/guide/supportpilot-guide.pdf`](docs/guide/supportpilot-guide.pdf): the whole project in one illustrated guide (rebuild with `python docs/guide/build_guide.py`)
-- [`LEARNING.md`](LEARNING.md): reading order, key ideas, exercises
-- [`DECISIONS.md`](DECISIONS.md): scored trade-offs (AWS vs GCP, RLS, fakes, evals, …)
-- [`CUSTOMER_BRIEF.md`](CUSTOMER_BRIEF.md): what a merchant's CTO or CISO reads
-- [`RUNBOOK.md`](RUNBOOK.md): deploy, rollback, rotate keys, on-call checks
-- [`POSTMORTEM.md`](POSTMORTEM.md): injected bug, detected by the eval gate and monitoring, fixed
-- [`infra/README.md`](infra/README.md): AWS architecture, secrets flow, cost
+- [`docs/LEARNING.md`](docs/LEARNING.md): reading order, key ideas, exercises
+- [`docs/DECISIONS.md`](docs/DECISIONS.md): scored trade-offs (AWS vs GCP, RLS, fakes, evals, …)
+- [`docs/CUSTOMER_BRIEF.md`](docs/CUSTOMER_BRIEF.md): what a merchant's CTO or CISO reads
+- [`docs/RUNBOOK.md`](docs/RUNBOOK.md): deploy, rollback, rotate keys, on-call checks
+- [`docs/POSTMORTEM.md`](docs/POSTMORTEM.md): injected bug, detected by the eval gate and monitoring, fixed
+- [`infra/terraform/README.md`](infra/terraform/README.md): AWS architecture, secrets flow, cost
 - [`web/README.md`](web/README.md): frontend and auth flow
 
 ## Layout

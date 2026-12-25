@@ -1,6 +1,6 @@
 # SupportPilot runbook
 
-Audience: the on-call engineer for a customer deployment (AWS, `infra/`). Commands assume the staging names from `infra/envs/staging`; substitute the environment. **None of this has been run against a real AWS account.** The Terraform has only been `validate`d.
+Audience: the on-call engineer for a customer deployment (AWS, `infra/terraform/`). Commands assume the staging names from `infra/terraform/envs/staging`; substitute the environment. **None of this has been run against a real AWS account.** The Terraform has only been `validate`d.
 
 ## Service map
 

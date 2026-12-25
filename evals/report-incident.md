@@ -5,7 +5,7 @@
 - Integrations: emulated Shopify + Stripe
 - Dataset: `evals/dataset.yaml` (34 conversations)
 
-> Run against commit with the injected refund-limit cache bug (see POSTMORTEM.md).
+> Run against commit with the injected refund-limit cache bug (see docs/POSTMORTEM.md).
 
 ## Headline metrics
 

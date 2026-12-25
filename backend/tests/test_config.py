@@ -1,4 +1,4 @@
-"""Config matches what infra/ injects into ECS tasks."""
+"""Config matches what infra/terraform/ injects into ECS tasks."""
 
 from __future__ import annotations
 

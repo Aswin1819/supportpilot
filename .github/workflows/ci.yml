@@ -70,11 +70,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
         with: {terraform_version: "1.11.4"}
-      - run: terraform -chdir=infra fmt -check -recursive
-      - run: terraform -chdir=infra/envs/staging init -backend=false -input=false
-      - run: terraform -chdir=infra/envs/staging validate
+      - run: terraform -chdir=infra/terraform fmt -check -recursive
+      - run: terraform -chdir=infra/terraform/envs/staging init -backend=false -input=false
+      - run: terraform -chdir=infra/terraform/envs/staging validate
       # Never `plan`/`apply` here: deploys go through a separate, manually approved workflow
-      # using the GitHub OIDC role from infra/modules/github_oidc (see RUNBOOK.md).
+      # using the GitHub OIDC role from infra/terraform/modules/github_oidc (see docs/RUNBOOK.md).
 
   docker:
     runs-on: ubuntu-latest

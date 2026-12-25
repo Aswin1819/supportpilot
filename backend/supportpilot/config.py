@@ -1,6 +1,6 @@
 """All runtime configuration comes from environment variables (12-factor).
 
-In production these are injected by ECS from AWS Secrets Manager (see infra/). Locally they
+In production these are injected by ECS from AWS Secrets Manager (see infra/terraform/). Locally they
 come from `.env` / docker-compose. Nothing here has a real secret as a default.
 """
 
@@ -19,7 +19,7 @@ def _bool(name: str, default: bool) -> bool:
 
 
 def _db_url(user_var: str, password_var: str, default: str) -> str:
-    """ECS (see infra/) injects connection *parts* (DB_HOST, DB_USER, ...) with the password
+    """ECS (see infra/terraform/) injects connection *parts* (DB_HOST, DB_USER, ...) with the password
     from Secrets Manager, rather than a URL with an embedded secret. Locally a URL is easier."""
     if not os.getenv("DB_HOST"):
         return default

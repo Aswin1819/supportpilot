@@ -25,7 +25,7 @@ A guided path through SupportPilot for someone learning forward-deployed enginee
 10. **`backend/supportpilot/auth.py`** + **`backend/devidp/app.py`** + **`deploy/keycloak/realm-supportpilot.json`**: OIDC with PKCE, the tenant comes from a token claim, and roles map to endpoints.
 11. **`backend/supportpilot/mcp_server.py`**: the same governed tools behind MCP. Note that the MCP path still enforces limits and needs `confirm=true`.
 12. **`evals/`**: `dataset.yaml` → `run_evals.py` (grading = outcome + policy violations, measured from the DB and what was *actually sent* to the LLM) → `report.md`. Then read `.github/workflows/ci.yml` to see it used as a gate.
-13. **`infra/`** and **`RUNBOOK.md`**: how this would run in the customer's AWS account, and how you'd operate it.
+13. **`infra/terraform/`** and **`RUNBOOK.md`**: how this would run in the customer's AWS account, and how you'd operate it.
 14. **`POSTMORTEM.md`**: a real bug that passed every unit test and was caught by the eval gate and a metric.
 
 ## Key decisions and why
@@ -58,4 +58,4 @@ A guided path through SupportPilot for someone learning forward-deployed enginee
 5. **Real Claude.** With a key set, run the evals with `--provider anthropic`. Compare tool choice and escalation numbers against the fake. Which cases does Claude handle *better* than the rule-based fake, and do any guardrail counters fire?
 6. **Re-inject the postmortem bug.** Run `git show bb3c1c5 -- backend/supportpilot/agent/tools.py` and apply it again. Confirm that pytest stays green on the old test set, that the eval gate fails, and that the new regression tests catch it. Then write the alert rule you would add if `REFUND_AUTO_MAX` did not exist.
 7. **Per-tenant model choice.** Add a `model` column to `tenants` and route Globex to a cheaper model. What must change in the eval report so per-tenant quality stays visible?
-8. **Deploy review.** Read `infra/envs/staging/main.tf` and list every secret, who can read it, and how it reaches the container. Where would you add customer-managed KMS keys if the customer demanded it?
+8. **Deploy review.** Read `infra/terraform/envs/staging/main.tf` and list every secret, who can read it, and how it reaches the container. Where would you add customer-managed KMS keys if the customer demanded it?

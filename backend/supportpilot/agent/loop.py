@@ -4,7 +4,7 @@
          ─▶ [LLM ⇄ tools]* (bounded) ─▶ re-hydrate tokens ─▶ reply
     everything persisted (redacted) + audited in one tenant-scoped transaction.
 
-Trade-off noted in DECISIONS.md: we hold one DB transaction (and a row lock on the
+Trade-off noted in docs/DECISIONS.md: we hold one DB transaction (and a row lock on the
 conversation) for the whole turn, including LLM latency. That serializes concurrent turns in
 one conversation and keeps "tool side effects + messages + audit" atomic, at the cost of a
 pooled connection per in-flight turn. At higher scale: short transactions + an outbox.

@@ -10,7 +10,7 @@ groups:
         labels: {severity: page, team: support-platform}
         annotations:
           summary: "Auto refund above approval limit for tenant {{ $labels.tenant }}"
-          runbook: "RUNBOOK.md#money-movement-alerts"
+          runbook: "docs/RUNBOOK.md#money-movement-alerts"
       - alert: RefundFailuresSpike
         expr: sum by (tenant) (increase(supportpilot_refunds_total{path="failed"}[15m])) > 3
         labels: {severity: ticket}
@@ -21,7 +21,7 @@ groups:
         expr: max by (service) (supportpilot_circuit_open) == 1
         for: 2m
         labels: {severity: page}
-        annotations: {summary: "Circuit breaker open for {{ $labels.service }} (Shopify/Stripe degraded)", runbook: "RUNBOOK.md#third-party-outage"}
+        annotations: {summary: "Circuit breaker open for {{ $labels.service }} (Shopify/Stripe degraded)", runbook: "docs/RUNBOOK.md#third-party-outage"}
       - alert: UpstreamRetryRateHigh
         expr: sum by (service) (rate(supportpilot_upstream_retries_total[5m])) > 1
         for: 10m
