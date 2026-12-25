@@ -27,8 +27,12 @@ from .redaction import redact_text
 # ------------------------------------------------------------------ metrics
 AGENT_TURNS = Counter("supportpilot_agent_turns_total", "Agent turns", ["tenant", "outcome"])
 TOOL_CALLS = Counter("supportpilot_tool_calls_total", "Tool calls", ["tenant", "tool", "ok"])
-GUARDRAIL_EVENTS = Counter("supportpilot_guardrail_events_total", "Guardrail interventions", ["tenant", "name"])
-REFUNDS = Counter("supportpilot_refunds_total", "Refund outcomes", ["tenant", "path"])  # path=auto|approval|...
+GUARDRAIL_EVENTS = Counter(
+    "supportpilot_guardrail_events_total", "Guardrail interventions", ["tenant", "name"]
+)
+REFUNDS = Counter(
+    "supportpilot_refunds_total", "Refund outcomes", ["tenant", "path"]
+)  # path=auto|approval|...
 REFUND_AUTO_AMOUNT = Counter(
     "supportpilot_refund_auto_amount_cents_total", "Cents refunded without human approval", ["tenant"]
 )
@@ -42,7 +46,9 @@ LLM_TOKENS = Counter("supportpilot_llm_tokens_total", "LLM tokens", ["provider",
 HTTP_UPSTREAM = Histogram(
     "supportpilot_upstream_request_seconds", "Third-party API latency", ["service", "status"]
 )
-UPSTREAM_RETRIES = Counter("supportpilot_upstream_retries_total", "Retries to third-party APIs", ["service", "reason"])
+UPSTREAM_RETRIES = Counter(
+    "supportpilot_upstream_retries_total", "Retries to third-party APIs", ["service", "reason"]
+)
 BREAKER_STATE = Gauge("supportpilot_circuit_open", "1 when the circuit breaker is open", ["service"])
 PII_REDACTIONS = Counter("supportpilot_pii_redactions_total", "PII values redacted", ["kind"])
 

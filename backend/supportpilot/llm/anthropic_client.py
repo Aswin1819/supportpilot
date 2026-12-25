@@ -53,9 +53,18 @@ class AnthropicLLM:
             span.set_attribute("llm.stop_reason", resp.stop_reason or "")
         LLM_LATENCY.labels("anthropic").observe(time.perf_counter() - start)
         u = resp.usage
-        for kind in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"):
+        for kind in (
+            "input_tokens",
+            "output_tokens",
+            "cache_read_input_tokens",
+            "cache_creation_input_tokens",
+        ):
             LLM_TOKENS.labels("anthropic", kind).inc(getattr(u, kind, 0) or 0)
         # Keep every block (thinking included) exactly as returned so it can be replayed.
         content = [b.model_dump(exclude_none=True) for b in resp.content]
-        return LLMResponse(content=content, stop_reason=resp.stop_reason or "end_turn",
-                           usage=u.model_dump() if u else {}, provider="anthropic")
+        return LLMResponse(
+            content=content,
+            stop_reason=resp.stop_reason or "end_turn",
+            usage=u.model_dump() if u else {},
+            provider="anthropic",
+        )

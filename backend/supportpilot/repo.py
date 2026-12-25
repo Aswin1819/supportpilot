@@ -33,7 +33,8 @@ def _fernet() -> Fernet:
 # ------------------------------------------------------------------ conversations
 def create_conversation(conn: psycopg.Connection, tenant_id, channel: str = "web") -> str:
     row = conn.execute(
-        "INSERT INTO conversations (tenant_id, channel) VALUES (%s, %s) RETURNING id", (str(tenant_id), channel)
+        "INSERT INTO conversations (tenant_id, channel) VALUES (%s, %s) RETURNING id",
+        (str(tenant_id), channel),
     ).fetchone()
     return str(row["id"])
 
@@ -57,7 +58,9 @@ def load_messages(conn: psycopg.Connection, conversation_id: str) -> list[dict]:
     return [{"role": r["role"], "content": r["content"]} for r in rows]
 
 
-def append_message(conn: psycopg.Connection, tenant_id, conversation_id: str, role: str, content: Any) -> None:
+def append_message(
+    conn: psycopg.Connection, tenant_id, conversation_id: str, role: str, content: Any
+) -> None:
     conn.execute(
         "INSERT INTO messages (tenant_id, conversation_id, role, content) VALUES (%s, %s, %s, %s)",
         (str(tenant_id), conversation_id, role, Jsonb(content)),
@@ -67,7 +70,9 @@ def append_message(conn: psycopg.Connection, tenant_id, conversation_id: str, ro
 # ------------------------------------------------------------------ PII vault
 def load_vault(conn: psycopg.Connection, conversation_id: str) -> PiiVault:
     f = _fernet()
-    rows = conn.execute("SELECT token, ciphertext FROM pii_vault WHERE conversation_id = %s", (conversation_id,)).fetchall()
+    rows = conn.execute(
+        "SELECT token, ciphertext FROM pii_vault WHERE conversation_id = %s", (conversation_id,)
+    ).fetchall()
     return PiiVault(entries={r["token"]: f.decrypt(r["ciphertext"].encode()).decode() for r in rows})
 
 
@@ -93,13 +98,26 @@ def _redact_detail(obj: Any) -> Any:
     return obj
 
 
-def audit(conn: psycopg.Connection, tenant_id, actor_type: str, actor_id: str | None, action: str,
-          conversation_id: str | None = None, detail: dict | None = None) -> None:
+def audit(
+    conn: psycopg.Connection,
+    tenant_id,
+    actor_type: str,
+    actor_id: str | None,
+    action: str,
+    conversation_id: str | None = None,
+    detail: dict | None = None,
+) -> None:
     conn.execute(
         "INSERT INTO audit_events (tenant_id, actor_type, actor_id, action, conversation_id, detail) "
         "VALUES (%s, %s, %s, %s, %s, %s)",
-        (str(tenant_id), actor_type, actor_id, action, conversation_id,
-         Jsonb(_redact_detail(json.loads(json.dumps(detail or {}, default=str))))),
+        (
+            str(tenant_id),
+            actor_type,
+            actor_id,
+            action,
+            conversation_id,
+            Jsonb(_redact_detail(json.loads(json.dumps(detail or {}, default=str)))),
+        ),
     )
 
 
@@ -147,7 +165,9 @@ def insert_refund(conn: psycopg.Connection, **f) -> dict:
 
 def update_refund(conn: psycopg.Connection, refund_id: str, **fields) -> dict:
     sets = ", ".join(f"{k} = %({k})s" for k in fields)
-    return conn.execute(f"UPDATE refunds SET {sets} WHERE id = %(id)s RETURNING *", {**fields, "id": refund_id}).fetchone()
+    return conn.execute(
+        f"UPDATE refunds SET {sets} WHERE id = %(id)s RETURNING *", {**fields, "id": refund_id}
+    ).fetchone()
 
 
 def get_refund(conn: psycopg.Connection, refund_id: str, for_update: bool = False) -> dict | None:
@@ -158,7 +178,9 @@ def get_refund(conn: psycopg.Connection, refund_id: str, for_update: bool = Fals
         return None
 
 
-def list_refunds(conn: psycopg.Connection, status: str = "pending", approvals_only: bool = True) -> list[dict]:
+def list_refunds(
+    conn: psycopg.Connection, status: str = "pending", approvals_only: bool = True
+) -> list[dict]:
     q = "SELECT * FROM refunds WHERE true"
     params: list = []
     if approvals_only:

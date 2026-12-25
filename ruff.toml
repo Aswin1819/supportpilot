@@ -1,0 +1,14 @@
+# One ruff config for all Python in the repo (backend, evals, scripts, docs/guide).
+line-length = 110
+target-version = "py311"
+extend-exclude = ["web", ".data"]
+
+[lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = [
+  "E501", # the formatter handles line length; long strings and URLs are fine
+  "B008", # FastAPI's Depends() in argument defaults is the framework's pattern
+]
+
+[lint.isort]
+known-first-party = ["supportpilot", "devidp"]

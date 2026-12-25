@@ -48,17 +48,27 @@ def _load_key() -> rsa.RSAPrivateKey:
         return serialization.load_pem_private_key(KEY_FILE.read_bytes(), password=None)
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     KEY_FILE.parent.mkdir(parents=True, exist_ok=True)
-    KEY_FILE.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-                                           serialization.NoEncryption()))
+    KEY_FILE.write_bytes(
+        key.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+        )
+    )
     return key
 
 
 KEY = _load_key()
-KID = hashlib.sha256(KEY.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)).hexdigest()[:16]
+KID = hashlib.sha256(
+    KEY.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+).hexdigest()[:16]
 CODES: dict[str, dict] = {}
 
 app = FastAPI(title="SupportPilot DEV IdP (Keycloak-compatible)")
-app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:3104"], allow_methods=["GET", "POST"], allow_headers=["*"])
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3104"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
+)
 P = f"/realms/{REALM}/protocol/openid-connect"
 
 
@@ -87,7 +97,9 @@ def discovery():
 @app.get(f"{P}/certs")
 def certs():
     pub = KEY.public_key().public_numbers()
-    return {"keys": [{"kty": "RSA", "use": "sig", "alg": "RS256", "kid": KID, "n": _b64(pub.n), "e": _b64(pub.e)}]}
+    return {
+        "keys": [{"kty": "RSA", "use": "sig", "alg": "RS256", "kid": KID, "n": _b64(pub.n), "e": _b64(pub.e)}]
+    }
 
 
 def _check_client(client_id: str, redirect_uri: str) -> dict:
@@ -114,20 +126,38 @@ button{{width:100%;padding:10px;background:#3b5bdb;color:#fff;border:0;border-ra
 
 
 def _hidden(params: dict) -> str:
-    return "".join(f'<input type="hidden" name="{html.escape(k)}" value="{html.escape(v)}">' for k, v in params.items())
+    return "".join(
+        f'<input type="hidden" name="{html.escape(k)}" value="{html.escape(v)}">' for k, v in params.items()
+    )
 
 
-AUTH_PARAMS = ("client_id", "redirect_uri", "response_type", "scope", "state", "nonce", "code_challenge", "code_challenge_method")
+AUTH_PARAMS = (
+    "client_id",
+    "redirect_uri",
+    "response_type",
+    "scope",
+    "state",
+    "nonce",
+    "code_challenge",
+    "code_challenge_method",
+)
 
 
 @app.get(f"{P}/auth", response_class=HTMLResponse)
 def auth_page(request: Request):
     q = dict(request.query_params)
     _check_client(q.get("client_id", ""), q.get("redirect_uri", ""))
-    if q.get("response_type") != "code" or q.get("code_challenge_method") != "S256" or not q.get("code_challenge"):
+    if (
+        q.get("response_type") != "code"
+        or q.get("code_challenge_method") != "S256"
+        or not q.get("code_challenge")
+    ):
         raise HTTPException(400, "only response_type=code with PKCE S256 is supported")
-    return LOGIN_PAGE.format(realm=html.escape(realm.get("displayName", REALM)), error="",
-                             hidden=_hidden({k: q[k] for k in AUTH_PARAMS if k in q}))
+    return LOGIN_PAGE.format(
+        realm=html.escape(realm.get("displayName", REALM)),
+        error="",
+        hidden=_hidden({k: q[k] for k in AUTH_PARAMS if k in q}),
+    )
 
 
 @app.post(f"{P}/auth")
@@ -136,35 +166,65 @@ async def auth_submit(request: Request):
     params = {k: form[k] for k in AUTH_PARAMS if k in form}
     _check_client(params.get("client_id", ""), params.get("redirect_uri", ""))
     user = USERS.get(form.get("username", ""))
-    pw_ok = user and any(c["type"] == "password" and secrets.compare_digest(c["value"], form.get("password", ""))
-                         for c in user.get("credentials", []))
+    pw_ok = user and any(
+        c["type"] == "password" and secrets.compare_digest(c["value"], form.get("password", ""))
+        for c in user.get("credentials", [])
+    )
     if not pw_ok:
-        return HTMLResponse(LOGIN_PAGE.format(realm=REALM, error="Invalid username or password.", hidden=_hidden(params)), 401)
+        return HTMLResponse(
+            LOGIN_PAGE.format(realm=REALM, error="Invalid username or password.", hidden=_hidden(params)), 401
+        )
     code = secrets.token_urlsafe(24)
     CODES[code] = {**params, "username": user["username"], "exp": time.time() + 60}
     sep = "&" if "?" in params["redirect_uri"] else "?"
-    return RedirectResponse(f"{params['redirect_uri']}{sep}{urlencode({'code': code, 'state': params.get('state', ''), 'session_state': uuid.uuid4().hex})}", 302)
+    return RedirectResponse(
+        f"{params['redirect_uri']}{sep}{urlencode({'code': code, 'state': params.get('state', ''), 'session_state': uuid.uuid4().hex})}",
+        302,
+    )
 
 
 def _tokens(username: str, client_id: str, nonce: str | None) -> dict:
     u = USERS[username]
     now = int(time.time())
-    base = {"iss": ISSUER, "sub": str(uuid.uuid5(uuid.NAMESPACE_URL, f"{REALM}/{username}")), "iat": now,
-            "exp": now + realm.get("accessTokenLifespan", 900), "azp": client_id,
-            "preferred_username": username, "name": f"{u.get('firstName', '')} {u.get('lastName', '')}".strip(),
-            "email": u.get("email"), "email_verified": u.get("emailVerified", False),
-            "tenant": (u.get("attributes", {}).get("tenant") or [None])[0]}
-    access = {**base, "aud": ["supportpilot-api", "account"], "typ": "Bearer", "scope": "openid profile email",
-              "realm_access": {"roles": u.get("realmRoles", [])}, "jti": uuid.uuid4().hex}
+    base = {
+        "iss": ISSUER,
+        "sub": str(uuid.uuid5(uuid.NAMESPACE_URL, f"{REALM}/{username}")),
+        "iat": now,
+        "exp": now + realm.get("accessTokenLifespan", 900),
+        "azp": client_id,
+        "preferred_username": username,
+        "name": f"{u.get('firstName', '')} {u.get('lastName', '')}".strip(),
+        "email": u.get("email"),
+        "email_verified": u.get("emailVerified", False),
+        "tenant": (u.get("attributes", {}).get("tenant") or [None])[0],
+    }
+    access = {
+        **base,
+        "aud": ["supportpilot-api", "account"],
+        "typ": "Bearer",
+        "scope": "openid profile email",
+        "realm_access": {"roles": u.get("realmRoles", [])},
+        "jti": uuid.uuid4().hex,
+    }
     idt = {**base, "aud": client_id, "typ": "ID", **({"nonce": nonce} if nonce else {})}
     h = {"kid": KID}
-    return {"access_token": jwt.encode(access, KEY, "RS256", headers=h), "id_token": jwt.encode(idt, KEY, "RS256", headers=h),
-            "token_type": "Bearer", "expires_in": realm.get("accessTokenLifespan", 900), "scope": "openid profile email"}
+    return {
+        "access_token": jwt.encode(access, KEY, "RS256", headers=h),
+        "id_token": jwt.encode(idt, KEY, "RS256", headers=h),
+        "token_type": "Bearer",
+        "expires_in": realm.get("accessTokenLifespan", 900),
+        "scope": "openid profile email",
+    }
 
 
 @app.post(f"{P}/token")
-def token(grant_type: str = Form(...), code: str = Form(...), redirect_uri: str = Form(...),
-          client_id: str = Form(...), code_verifier: str = Form(...)):
+def token(
+    grant_type: str = Form(...),
+    code: str = Form(...),
+    redirect_uri: str = Form(...),
+    client_id: str = Form(...),
+    code_verifier: str = Form(...),
+):
     entry = CODES.pop(code, None)  # single use
     err = None
     if grant_type != "authorization_code" or not entry or entry["exp"] < time.time():
@@ -172,7 +232,9 @@ def token(grant_type: str = Form(...), code: str = Form(...), redirect_uri: str 
     elif entry["client_id"] != client_id or entry["redirect_uri"] != redirect_uri:
         err = "client/redirect mismatch"
     else:
-        challenge = base64.urlsafe_b64encode(hashlib.sha256(code_verifier.encode()).digest()).rstrip(b"=").decode()
+        challenge = (
+            base64.urlsafe_b64encode(hashlib.sha256(code_verifier.encode()).digest()).rstrip(b"=").decode()
+        )
         if not secrets.compare_digest(challenge, entry["code_challenge"]):
             err = "PKCE verification failed"
     if err:
@@ -184,7 +246,9 @@ def token(grant_type: str = Form(...), code: str = Form(...), redirect_uri: str 
 def userinfo(request: Request):
     tok = request.headers.get("Authorization", "")[7:]
     try:
-        claims = jwt.decode(tok, KEY.public_key(), algorithms=["RS256"], audience="supportpilot-api", issuer=ISSUER)
+        claims = jwt.decode(
+            tok, KEY.public_key(), algorithms=["RS256"], audience="supportpilot-api", issuer=ISSUER
+        )
     except jwt.PyJWTError as e:
         raise HTTPException(401, str(e)) from e
     return {k: claims.get(k) for k in ("sub", "preferred_username", "name", "email", "tenant")}

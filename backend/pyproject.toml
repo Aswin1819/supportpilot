@@ -42,10 +42,4 @@ supportpilot = ["migrations/*.sql", "data/*.json", "data/policies/*.md"]
 testpaths = ["tests"]
 addopts = "-q -p no:asyncio"
 
-[tool.ruff]
-line-length = 110
-target-version = "py311"
-
-[tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP"]
-ignore = ["E501", "B008"]
+# Lint and format settings: see ruff.toml at the repository root.

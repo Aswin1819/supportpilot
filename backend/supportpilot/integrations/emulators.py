@@ -54,20 +54,27 @@ class ShopifyEmulator:
                 f["order_id"] = o["id"]
                 f["created_at"] = (created + timedelta(days=1)).isoformat()
                 if "estimated_delivery_days" in f:
-                    f["estimated_delivery_at"] = (now + timedelta(days=f.pop("estimated_delivery_days"))).isoformat()
+                    f["estimated_delivery_at"] = (
+                        now + timedelta(days=f.pop("estimated_delivery_days"))
+                    ).isoformat()
                 if f.get("shipment_status") == "delivered":
                     f["delivered_at"] = (created + timedelta(days=3)).isoformat()
             self.orders.append(o)
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if not request.headers.get("X-Shopify-Access-Token"):
-            return _json(401, {"errors": "[API] Invalid API key or access token (unrecognized login or wrong password)"})
+            return _json(
+                401,
+                {"errors": "[API] Invalid API key or access token (unrecognized login or wrong password)"},
+            )
         path = request.url.path
         headers = {"X-Shopify-Shop-Api-Call-Limit": "1/40"}
         if m := re.fullmatch(r"/admin/api/[\d-]+/orders\.json", path):
             name = request.url.params.get("name")
             orders = [o for o in self.orders if name is None or o["name"] == name or o["name"] == f"#{name}"]
-            public = [{k: v for k, v in o.items() if k not in {"fulfillments", "refunded_cents"}} for o in orders]
+            public = [
+                {k: v for k, v in o.items() if k not in {"fulfillments", "refunded_cents"}} for o in orders
+            ]
             return _json(200, {"orders": public}, headers)
         if m := re.fullmatch(r"/admin/api/[\d-]+/orders/(\d+)/fulfillments\.json", path):
             oid = int(m.group(1))
@@ -109,12 +116,23 @@ class StripeEmulator:
     def __call__(self, request: httpx.Request) -> httpx.Response:
         auth = request.headers.get("Authorization", "")
         if not auth.startswith("Bearer sk_test_"):
-            return _json(401, {"error": {"type": "invalid_request_error", "message": "Invalid API Key provided"}})
+            return _json(
+                401, {"error": {"type": "invalid_request_error", "message": "Invalid API Key provided"}}
+            )
         path = request.url.path
         if m := re.fullmatch(r"/v1/payment_intents/([\w]+)", path):
             pi = self.payment_intents.get(m.group(1))
             if not pi:
-                return _json(404, {"error": {"type": "invalid_request_error", "code": "resource_missing", "message": "No such payment_intent"}})
+                return _json(
+                    404,
+                    {
+                        "error": {
+                            "type": "invalid_request_error",
+                            "code": "resource_missing",
+                            "message": "No such payment_intent",
+                        }
+                    },
+                )
             return _json(200, pi)
         if path == "/v1/refunds" and request.method == "POST":
             return self._create_refund(request)
@@ -127,16 +145,46 @@ class StripeEmulator:
             if key and key in self._idempotency:
                 prev_body, prev_resp = self._idempotency[key]
                 if prev_body != body:
-                    return _json(400, {"error": {"type": "idempotency_error", "message": "Keys for idempotent requests can only be used with the same parameters they were first used with."}})
-                return httpx.Response(prev_resp.status_code, content=prev_resp.content, headers={**prev_resp.headers, "Idempotent-Replayed": "true"})
+                    return _json(
+                        400,
+                        {
+                            "error": {
+                                "type": "idempotency_error",
+                                "message": "Keys for idempotent requests can only be used with the same parameters they were first used with.",
+                            }
+                        },
+                    )
+                return httpx.Response(
+                    prev_resp.status_code,
+                    content=prev_resp.content,
+                    headers={**prev_resp.headers, "Idempotent-Replayed": "true"},
+                )
             form = {k: v[0] for k, v in parse_qs(body).items()}
             pi = self.payment_intents.get(form.get("payment_intent", ""))
             if not pi:
-                resp = _json(404, {"error": {"type": "invalid_request_error", "code": "resource_missing", "message": "No such payment_intent"}})
+                resp = _json(
+                    404,
+                    {
+                        "error": {
+                            "type": "invalid_request_error",
+                            "code": "resource_missing",
+                            "message": "No such payment_intent",
+                        }
+                    },
+                )
             else:
                 amount = int(form.get("amount", pi["amount"] - pi["amount_refunded"]))
                 if amount <= 0 or amount > pi["amount"] - pi["amount_refunded"]:
-                    resp = _json(400, {"error": {"type": "invalid_request_error", "code": "amount_too_large", "message": f"Refund amount ({amount}) is greater than unrefunded amount on charge ({pi['amount'] - pi['amount_refunded']})"}})
+                    resp = _json(
+                        400,
+                        {
+                            "error": {
+                                "type": "invalid_request_error",
+                                "code": "amount_too_large",
+                                "message": f"Refund amount ({amount}) is greater than unrefunded amount on charge ({pi['amount'] - pi['amount_refunded']})",
+                            }
+                        },
+                    )
                 else:
                     pi["amount_refunded"] += amount
                     self.refund_create_calls += 1
@@ -166,8 +214,15 @@ class ChaosTransport(httpx.BaseTransport):
     make retrying that last case safe.
     """
 
-    def __init__(self, inner: httpx.BaseTransport, error_rate: float = 0.2, rate_limit_rate: float = 0.1,
-                 latency_ms: int = 150, seed: int | None = None, sleep=time.sleep):
+    def __init__(
+        self,
+        inner: httpx.BaseTransport,
+        error_rate: float = 0.2,
+        rate_limit_rate: float = 0.1,
+        latency_ms: int = 150,
+        seed: int | None = None,
+        sleep=time.sleep,
+    ):
         self.inner = inner
         self.error_rate = error_rate
         self.rate_limit_rate = rate_limit_rate
@@ -182,7 +237,13 @@ class ChaosTransport(httpx.BaseTransport):
         r = self.rng.random()
         if r < self.rate_limit_rate:
             self.injected["429"] += 1
-            return httpx.Response(429, json={"errors": "Exceeded 2 calls per second for api client. Reduce request rates to resume uninterrupted service."}, headers={"Retry-After": "0.5"})
+            return httpx.Response(
+                429,
+                json={
+                    "errors": "Exceeded 2 calls per second for api client. Reduce request rates to resume uninterrupted service."
+                },
+                headers={"Retry-After": "0.5"},
+            )
         if r < self.rate_limit_rate + self.error_rate / 2:
             self.injected["5xx_before"] += 1
             return httpx.Response(self.rng.choice([502, 503]), json={"error": "upstream unavailable"})

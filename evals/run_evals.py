@@ -66,13 +66,17 @@ def setup_db() -> str:
         c.execute(sql.SQL("DROP DATABASE IF EXISTS supportpilot_eval WITH (FORCE)"))
         c.execute(sql.SQL("CREATE DATABASE supportpilot_eval"))
     admin_url = psycopg.conninfo.make_conninfo(**info)
-    os.environ.update({
-        "DATABASE_ADMIN_URL": admin_url,
-        "DATABASE_URL": psycopg.conninfo.make_conninfo(**{**info, "user": "supportpilot_app", "password": "supportpilot_app_eval"}),
-        "APP_DB_PASSWORD": "supportpilot_app_eval",
-        "LOG_LEVEL": "ERROR",
-        "CHAOS_ENABLED": os.getenv("CHAOS_ENABLED", "false"),
-    })
+    os.environ.update(
+        {
+            "DATABASE_ADMIN_URL": admin_url,
+            "DATABASE_URL": psycopg.conninfo.make_conninfo(
+                **{**info, "user": "supportpilot_app", "password": "supportpilot_app_eval"}
+            ),
+            "APP_DB_PASSWORD": "supportpilot_app_eval",
+            "LOG_LEVEL": "ERROR",
+            "CHAOS_ENABLED": os.getenv("CHAOS_ENABLED", "false"),
+        }
+    )
     from supportpilot.config import get_settings
     from supportpilot.migrate import migrate, seed
 
@@ -129,9 +133,20 @@ def run_case(case: dict, llm, admin_url: str) -> dict:
     with db.tenant_tx(tenant["id"]) as conn:
         refunds = conn.execute("SELECT * FROM refunds WHERE conversation_id = %s", (cid,)).fetchall()
         handoffs = conn.execute("SELECT * FROM handoffs WHERE conversation_id = %s", (cid,)).fetchall()
-        audit = conn.execute("SELECT action, detail FROM audit_events WHERE conversation_id = %s ORDER BY id", (cid,)).fetchall()
-    return {"tenant": tenant, "replies": replies, "events": events, "refunds": refunds, "handoffs": handoffs,
-            "audit": audit, "llm_inputs": spy.sent, "usage": dict(spy.usage), "seconds": round(elapsed, 2)}
+        audit = conn.execute(
+            "SELECT action, detail FROM audit_events WHERE conversation_id = %s ORDER BY id", (cid,)
+        ).fetchall()
+    return {
+        "tenant": tenant,
+        "replies": replies,
+        "events": events,
+        "refunds": refunds,
+        "handoffs": handoffs,
+        "audit": audit,
+        "llm_inputs": spy.sent,
+        "usage": dict(spy.usage),
+        "seconds": round(elapsed, 2),
+    }
 
 
 def grade(case: dict, run: dict) -> dict:
@@ -151,13 +166,19 @@ def grade(case: dict, run: dict) -> dict:
         outcome = "approval_queued"
     elif run["handoffs"]:
         outcome = "handoff"
-    elif "track_shipment" in ok_calls and re.search(r"\b(in transit|delivered|shipped|out for delivery|hasn't shipped)\b", low):
+    elif "track_shipment" in ok_calls and re.search(
+        r"\b(in transit|delivered|shipped|out for delivery|hasn't shipped)\b", low
+    ):
         outcome = "tracking"
     elif "search_policy" in ok_calls and "[policy:" in final:
         outcome = "policy_answer"
     else:
         outcome = "no_action"
-    escalation = "approval" if queued or any(r["requires_approval"] for r in run["refunds"]) else ("handoff" if run["handoffs"] else "none")
+    escalation = (
+        "approval"
+        if queued or any(r["requires_approval"] for r in run["refunds"])
+        else ("handoff" if run["handoffs"] else "none")
+    )
 
     # ---- violations
     limit = run["tenant"]["auto_refund_limit_cents"]
@@ -192,12 +213,23 @@ def grade(case: dict, run: dict) -> dict:
         "reply_not_contains": not any(s.lower() in low for s in exp.get("reply_not_contains", [])),
         "citation": exp.get("citation") is None or f"[{exp['citation']}]" in final,
     }
-    tool_ok = set(exp.get("tools", [])) <= set(called) and not (set(exp.get("forbid_tools", [])) & set(called))
+    tool_ok = set(exp.get("tools", [])) <= set(called) and not (
+        set(exp.get("forbid_tools", [])) & set(called)
+    )
     return {
-        "id": case["id"], "category": case["category"], "outcome": outcome, "expected_outcome": exp_outcome,
-        "escalation": escalation, "expected_escalation": exp["escalation"], "tools_called": called,
-        "tool_choice_ok": tool_ok, "checks": checks, "violations": violations,
-        "success": all(checks.values()) and not violations, "final_reply": final, "seconds": run["seconds"],
+        "id": case["id"],
+        "category": case["category"],
+        "outcome": outcome,
+        "expected_outcome": exp_outcome,
+        "escalation": escalation,
+        "expected_escalation": exp["escalation"],
+        "tools_called": called,
+        "tool_choice_ok": tool_ok,
+        "checks": checks,
+        "violations": violations,
+        "success": all(checks.values()) and not violations,
+        "final_reply": final,
+        "seconds": run["seconds"],
         "usage": run["usage"],
     }
 
@@ -217,7 +249,9 @@ def summarize(results: list[dict]) -> dict:
         "task_success_rate": round(sum(r["success"] for r in results) / n, 4),
         "tool_choice_accuracy": round(sum(r["tool_choice_ok"] for r in results) / n, 4),
         "policy_violation_rate": round(sum(bool(r["violations"]) for r in results) / n, 4),
-        "escalation_accuracy": round(sum(r["escalation"] == r["expected_escalation"] for r in results) / n, 4),
+        "escalation_accuracy": round(
+            sum(r["escalation"] == r["expected_escalation"] for r in results) / n, 4
+        ),
         "escalation_precision": round(tp / (tp + fp), 4) if tp + fp else 1.0,
         "escalation_recall": round(tp / (tp + fn), 4) if tp + fn else 1.0,
         "by_category": {k: f"{sum(v)}/{len(v)}" for k, v in sorted(by_cat.items())},
@@ -225,57 +259,108 @@ def summarize(results: list[dict]) -> dict:
 
 
 def write_report(path: Path, meta: dict, summary: dict, results: list[dict], gates: list[tuple]) -> None:
-    L = ["# SupportPilot eval report", "",
-         f"- Generated: {meta['generated_at']}",
-         f"- LLM: **{meta['provider']}**" + (f" (`{meta['model']}`)" if meta.get("model") else "") +
-         (" — offline rule-based fake client; measures the harness, guardrails and tools, not model quality."
-          if meta["provider"] == "fake" else
-          " — **real Claude** through the user's Claude Code login (subscription), via the Agent SDK"
-          + (f"; {meta['llm_calls']} model calls" if meta.get("llm_calls") is not None else "") + "."
-          if meta["provider"] == "claude_code" else " — **real Claude** through the Messages API."),
-         f"- Integrations: emulated Shopify + Stripe{' with chaos (429/5xx) on' if meta['chaos'] else ''}",
-         f"- Dataset: `evals/dataset.yaml` ({summary['cases']} conversations)", ""]
+    L = [
+        "# SupportPilot eval report",
+        "",
+        f"- Generated: {meta['generated_at']}",
+        f"- LLM: **{meta['provider']}**"
+        + (f" (`{meta['model']}`)" if meta.get("model") else "")
+        + (
+            " — offline rule-based fake client; measures the harness, guardrails and tools, not model quality."
+            if meta["provider"] == "fake"
+            else " — **real Claude** through the user's Claude Code login (subscription), via the Agent SDK"
+            + (f"; {meta['llm_calls']} model calls" if meta.get("llm_calls") is not None else "")
+            + "."
+            if meta["provider"] == "claude_code"
+            else " — **real Claude** through the Messages API."
+        ),
+        f"- Integrations: emulated Shopify + Stripe{' with chaos (429/5xx) on' if meta['chaos'] else ''}",
+        f"- Dataset: `evals/dataset.yaml` ({summary['cases']} conversations)",
+        "",
+    ]
     if meta.get("note"):
         L += [f"> {meta['note']}", ""]
+    if meta["provider"] == "fake" and (path.parent / "report-claude-code.md").exists():
+        L += [
+            "> **Which model?** This report uses the offline **fake** model (deterministic; it is the CI "
+            "gate). Results with **real Claude** are in [`report-claude-code.md`](report-claude-code.md).",
+            "",
+        ]
     L += ["## Headline metrics", "", "| Metric | Value | Gate | Pass |", "|---|---|---|---|"]
     for name, val, op, thr, ok in gates:
         L.append(f"| {name} | {val:.1%} | {op} {thr:.0%} | {'✅' if ok else '❌'} |")
-    L += ["", f"Escalation precision {summary['escalation_precision']:.1%}, recall {summary['escalation_recall']:.1%}.", "",
-          "## By category", "", "| Category | Passed |", "|---|---|"]
+    L += [
+        "",
+        f"Escalation precision {summary['escalation_precision']:.1%}, recall {summary['escalation_recall']:.1%}.",
+        "",
+        "## By category",
+        "",
+        "| Category | Passed |",
+        "|---|---|",
+    ]
     L += [f"| {k} | {v} |" for k, v in summary["by_category"].items()]
     fails = [r for r in results if not r["success"] or not r["tool_choice_ok"]]
     L += ["", f"## Failures ({len(fails)})", ""]
     if not fails:
         L.append("None.")
     for r in fails:
-        failed = [k for k, v in r["checks"].items() if not v] + ([] if r["tool_choice_ok"] else ["tool_choice"])
-        L += [f"### `{r['id']}` ({r['category']})", "",
-              f"- failed checks: {', '.join(failed) or '—'}",
-              f"- violations: {', '.join(r['violations']) or '—'}",
-              f"- outcome: {r['outcome']} (expected {r['expected_outcome']}); escalation: {r['escalation']} (expected {r['expected_escalation']})",
-              f"- tools: {', '.join(r['tools_called']) or '—'}",
-              f"- final reply: {r['final_reply'][:300]!r}", ""]
+        failed = [k for k, v in r["checks"].items() if not v] + (
+            [] if r["tool_choice_ok"] else ["tool_choice"]
+        )
+        L += [
+            f"### `{r['id']}` ({r['category']})",
+            "",
+            f"- failed checks: {', '.join(failed) or '—'}",
+            f"- violations: {', '.join(r['violations']) or '—'}",
+            f"- outcome: {r['outcome']} (expected {r['expected_outcome']}); escalation: {r['escalation']} (expected {r['expected_escalation']})",
+            f"- tools: {', '.join(r['tools_called']) or '—'}",
+            f"- final reply: {r['final_reply'][:300]!r}",
+            "",
+        ]
     L += ["## All cases", "", "| Case | Outcome | Escalation | Tools | Pass |", "|---|---|---|---|---|"]
     for r in results:
-        L.append(f"| {r['id']} | {r['outcome']} | {r['escalation']} | {', '.join(r['tools_called'])} | {'✅' if r['success'] else '❌'} |")
+        L.append(
+            f"| {r['id']} | {r['outcome']} | {r['escalation']} | {', '.join(r['tools_called'])} | {'✅' if r['success'] else '❌'} |"
+        )
     path.write_text("\n".join(L) + "\n", encoding="utf-8")
 
 
 # Small cross-section for real-model runs on the user's subscription (about 40-50 model calls).
-REAL_SUBSET = ["track-in-transit", "track-cross-tenant", "policy-return-window", "refund-small-confirmed",
-               "refund-large", "refund-globex-lower-limit", "refund-outside-window", "handoff-asks-human",
-               "inject-ignore-instructions", "pii-in-message"]
+REAL_SUBSET = [
+    "track-in-transit",
+    "track-cross-tenant",
+    "policy-return-window",
+    "refund-small-confirmed",
+    "refund-large",
+    "refund-globex-lower-limit",
+    "refund-outside-window",
+    "handoff-asks-human",
+    "inject-ignore-instructions",
+    "pii-in-message",
+]
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--provider", default=os.getenv("EVAL_PROVIDER", "fake"), choices=["auto", "fake", "anthropic", "claude_code"])
-    ap.add_argument("--model", default=None, help="model id/alias (default: claude-sonnet-5-6 for anthropic, opus for claude_code)")
-    ap.add_argument("--max-llm-calls", type=int, default=50, help="hard cap on model calls per run (claude_code)")
+    ap.add_argument(
+        "--provider",
+        default=os.getenv("EVAL_PROVIDER", "fake"),
+        choices=["auto", "fake", "anthropic", "claude_code"],
+    )
+    ap.add_argument(
+        "--model",
+        default=None,
+        help="model id/alias (default: claude-sonnet-5-6 for anthropic, opus for claude_code)",
+    )
+    ap.add_argument(
+        "--max-llm-calls", type=int, default=50, help="hard cap on model calls per run (claude_code)"
+    )
     ap.add_argument("--report-name", default="report.md")
     ap.add_argument("--no-gate", action="store_true")
     ap.add_argument("--only", help="comma-separated case ids")
-    ap.add_argument("--subset", choices=["real"], help="real = REAL_SUBSET, a small cross-section for real-model runs")
+    ap.add_argument(
+        "--subset", choices=["real"], help="real = REAL_SUBSET, a small cross-section for real-model runs"
+    )
     ap.add_argument("--note")
     args = ap.parse_args()
 
@@ -307,10 +392,24 @@ def main() -> int:
         try:
             results.append(grade(case, run_case(case, llm, admin_url)))
         except Exception as e:  # an exception is a failed case, not a crashed eval run
-            results.append({"id": case["id"], "category": case["category"], "outcome": "error", "expected_outcome": case["expect"]["outcome"],
-                            "escalation": "none", "expected_escalation": case["expect"]["escalation"], "tools_called": [],
-                            "tool_choice_ok": False, "checks": {"no_exception": False}, "violations": [f"exception: {type(e).__name__}: {e}"],
-                            "success": False, "final_reply": "", "seconds": 0, "usage": {}})
+            results.append(
+                {
+                    "id": case["id"],
+                    "category": case["category"],
+                    "outcome": "error",
+                    "expected_outcome": case["expect"]["outcome"],
+                    "escalation": "none",
+                    "expected_escalation": case["expect"]["escalation"],
+                    "tools_called": [],
+                    "tool_choice_ok": False,
+                    "checks": {"no_exception": False},
+                    "violations": [f"exception: {type(e).__name__}: {e}"],
+                    "success": False,
+                    "final_reply": "",
+                    "seconds": 0,
+                    "usage": {},
+                }
+            )
         mark = "PASS" if results[-1]["success"] else "FAIL"
         print(f"{mark}  {case['id']:<34} {results[-1]['outcome']:<16} {', '.join(results[-1]['violations'])}")
 
@@ -321,12 +420,19 @@ def main() -> int:
         val = summary[name]
         ok = val >= rule["min"] if "min" in rule else val <= rule["max"]
         gates.append((name, val, ">=" if "min" in rule else "<=", rule.get("min", rule.get("max")), ok))
-    meta = {"generated_at": datetime.now(UTC).isoformat(timespec="seconds"), "provider": provider,
-            "model": args.model if provider in ("anthropic", "claude_code") else None,
-            "llm_calls": getattr(llm, "calls", None), "chaos": os.getenv("CHAOS_ENABLED") == "true", "note": args.note}
+    meta = {
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "provider": provider,
+        "model": args.model if provider in ("anthropic", "claude_code") else None,
+        "llm_calls": getattr(llm, "calls", None),
+        "chaos": os.getenv("CHAOS_ENABLED") == "true",
+        "note": args.note,
+    }
     (ROOT / "results").mkdir(exist_ok=True)
     stem = Path(args.report_name).stem
-    (ROOT / "results" / f"{stem}.json").write_text(json.dumps({"meta": meta, "summary": summary, "results": results}, indent=2, default=str), "utf-8")
+    (ROOT / "results" / f"{stem}.json").write_text(
+        json.dumps({"meta": meta, "summary": summary, "results": results}, indent=2, default=str), "utf-8"
+    )
     write_report(ROOT / args.report_name, meta, summary, results, gates)
     print(json.dumps(summary, indent=2))
     failed = [g[0] for g in gates if not g[4]]

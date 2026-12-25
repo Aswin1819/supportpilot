@@ -63,8 +63,13 @@ def create_app() -> FastAPI:
     s = get_settings()
     s.check_production_safety()
     app = FastAPI(title="SupportPilot API", version="0.1.0")
-    app.add_middleware(CORSMiddleware, allow_origins=list(s.cors_origins), allow_credentials=False,
-                       allow_methods=["GET", "POST", "PUT"], allow_headers=["Authorization", "Content-Type"])
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(s.cors_origins),
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
 
     @app.middleware("http")
     async def trace_and_log(request: Request, call_next):
@@ -80,8 +85,14 @@ def create_app() -> FastAPI:
             span.set_attribute("http.status_code", response.status_code)
         response.headers["X-Request-ID"] = rid
         if request.url.path not in ("/healthz", "/metrics"):
-            log.info("http_request", method=request.method, path=request.url.path, status=response.status_code,
-                     duration_ms=round((time.perf_counter() - start) * 1000, 1), request_id=rid)
+            log.info(
+                "http_request",
+                method=request.method,
+                path=request.url.path,
+                status=response.status_code,
+                duration_ms=round((time.perf_counter() - start) * 1000, 1),
+                request_id=rid,
+            )
         return response
 
     # ------------------------------------------------------------------ ops
@@ -109,9 +120,14 @@ def create_app() -> FastAPI:
     @app.get("/v1/tenants/{slug}/public-config")
     def public_config(slug: str):
         t = tenant_by_slug(slug)
-        return {"slug": t["slug"], "name": t["name"], "auto_refund_limit_cents": t["auto_refund_limit_cents"],
-                "currency": t["currency"], "integrations_mode": get_integrations(t["store_fixture"]).mode,
-                "llm": llm_client().name}
+        return {
+            "slug": t["slug"],
+            "name": t["name"],
+            "auto_refund_limit_cents": t["auto_refund_limit_cents"],
+            "currency": t["currency"],
+            "integrations_mode": get_integrations(t["store_fixture"]).mode,
+            "llm": llm_client().name,
+        }
 
     @app.post("/v1/tenants/{slug}/conversations")
     def new_conversation(slug: str):
@@ -132,9 +148,16 @@ def create_app() -> FastAPI:
             # The model backend failed before any tool ran, so the turn rolled back. (If tools had
             # already run, the loop commits them and returns a fallback reply instead.)
             log.error("llm_unavailable", tenant=slug, error=str(e))
-            raise HTTPException(503, "The assistant is unavailable right now. Please try again shortly.") from None
+            raise HTTPException(
+                503, "The assistant is unavailable right now. Please try again shortly."
+            ) from None
         events = r.events if s.expose_agent_trace else []
-        return {"reply": r.reply, "status": r.status, "pending_confirmation": r.pending_confirmation, "events": events}
+        return {
+            "reply": r.reply,
+            "status": r.status,
+            "pending_confirmation": r.pending_confirmation,
+            "events": events,
+        }
 
     # ------------------------------------------------------------------ staff
     @app.get("/v1/me")
@@ -143,8 +166,11 @@ def create_app() -> FastAPI:
         return {**p.__dict__, "tenant_name": t["name"] if t else p.tenant_slug}
 
     def _approval_out(r: dict) -> dict:
-        return {k: (str(v) if k in {"id", "conversation_id"} and v else v) for k, v in r.items()
-                if k not in {"tenant_id", "payment_ref", "idempotency_key", "requires_approval"}}
+        return {
+            k: (str(v) if k in {"id", "conversation_id"} and v else v)
+            for k, v in r.items()
+            if k not in {"tenant_id", "payment_ref", "idempotency_key", "requires_approval"}
+        }
 
     @app.get("/v1/approvals")
     def approvals(status: str = "pending", p: Principal = Depends(require("agent"))):
@@ -152,7 +178,11 @@ def create_app() -> FastAPI:
             raise HTTPException(400, "bad status")
         with db.tenant_tx(p.tenant_id) as conn:
             if status == "approved":  # approved ones end up executed (or failed)
-                rows = [r for r in repo.list_refunds(conn, "all") if r["decided_by"] and r["status"] in {"approved", "executed", "failed"}]
+                rows = [
+                    r
+                    for r in repo.list_refunds(conn, "all")
+                    if r["decided_by"] and r["status"] in {"approved", "executed", "failed"}
+                ]
             else:
                 rows = repo.list_refunds(conn, status)
             return [_approval_out(r) for r in rows]
@@ -166,11 +196,26 @@ def create_app() -> FastAPI:
                 raise HTTPException(404, "approval not found")
             if row["status"] != "pending":
                 raise HTTPException(409, f"already {row['status']}")
-            row = repo.update_refund(conn, rid, status="approved", decided_by=p.username,
-                                     decided_at=_now(), decision_note=(body.note if body else None))
-            repo.audit(conn, p.tenant_id, "staff", p.username, "refund.approved", str(row["conversation_id"]) if row["conversation_id"] else None,
-                       {"refund_id": rid, "amount_cents": row["amount_cents"], "note": body.note if body else None})
-            out = execute_refund(conn, t, get_integrations(t["store_fixture"]), row, actor=f"staff:{p.username}")
+            row = repo.update_refund(
+                conn,
+                rid,
+                status="approved",
+                decided_by=p.username,
+                decided_at=_now(),
+                decision_note=(body.note if body else None),
+            )
+            repo.audit(
+                conn,
+                p.tenant_id,
+                "staff",
+                p.username,
+                "refund.approved",
+                str(row["conversation_id"]) if row["conversation_id"] else None,
+                {"refund_id": rid, "amount_cents": row["amount_cents"], "note": body.note if body else None},
+            )
+            out = execute_refund(
+                conn, t, get_integrations(t["store_fixture"]), row, actor=f"staff:{p.username}"
+            )
             return _approval_out(out)
 
     @app.post("/v1/approvals/{rid}/reject")
@@ -181,10 +226,23 @@ def create_app() -> FastAPI:
                 raise HTTPException(404, "approval not found")
             if row["status"] != "pending":
                 raise HTTPException(409, f"already {row['status']}")
-            row = repo.update_refund(conn, rid, status="rejected", decided_by=p.username, decided_at=_now(),
-                                     decision_note=(body.note if body else None))
-            repo.audit(conn, p.tenant_id, "staff", p.username, "refund.rejected", str(row["conversation_id"]) if row["conversation_id"] else None,
-                       {"refund_id": rid, "note": body.note if body else None})
+            row = repo.update_refund(
+                conn,
+                rid,
+                status="rejected",
+                decided_by=p.username,
+                decided_at=_now(),
+                decision_note=(body.note if body else None),
+            )
+            repo.audit(
+                conn,
+                p.tenant_id,
+                "staff",
+                p.username,
+                "refund.rejected",
+                str(row["conversation_id"]) if row["conversation_id"] else None,
+                {"refund_id": rid, "note": body.note if body else None},
+            )
             return _approval_out(row)
 
     @app.get("/v1/conversations")
@@ -195,7 +253,8 @@ def create_app() -> FastAPI:
                           (SELECT count(*) FROM messages m WHERE m.conversation_id = c.id) AS message_count,
                           (SELECT m.content FROM messages m WHERE m.conversation_id = c.id AND m.role = 'assistant'
                            ORDER BY m.id DESC LIMIT 1) AS last
-                   FROM conversations c ORDER BY c.updated_at DESC LIMIT 100""").fetchall()
+                   FROM conversations c ORDER BY c.updated_at DESC LIMIT 100"""
+            ).fetchall()
         out = []
         for r in rows:
             last = r.pop("last")
@@ -207,11 +266,15 @@ def create_app() -> FastAPI:
     @app.get("/v1/conversations/{cid}")
     def conversation(cid: uuid.UUID, p: Principal = Depends(require("agent"))):
         with db.tenant_tx(p.tenant_id) as conn:
-            c = conn.execute("SELECT id, status, created_at FROM conversations WHERE id = %s", (str(cid),)).fetchone()
+            c = conn.execute(
+                "SELECT id, status, created_at FROM conversations WHERE id = %s", (str(cid),)
+            ).fetchone()
             if not c:
                 raise HTTPException(404, "conversation not found")
-            msgs = conn.execute("SELECT role, content, created_at FROM messages WHERE conversation_id = %s ORDER BY id",
-                                (str(cid),)).fetchall()
+            msgs = conn.execute(
+                "SELECT role, content, created_at FROM messages WHERE conversation_id = %s ORDER BY id",
+                (str(cid),),
+            ).fetchall()
         flat = []
         for m in msgs:
             flat.extend(_flatten(m))
@@ -220,19 +283,37 @@ def create_app() -> FastAPI:
     @app.get("/v1/handoffs")
     def handoffs(p: Principal = Depends(require("agent"))):
         with db.tenant_tx(p.tenant_id) as conn:
-            rows = conn.execute("SELECT id, conversation_id, reason, status, created_at FROM handoffs ORDER BY created_at DESC LIMIT 200").fetchall()
-        return [{**r, "id": str(r["id"]), "conversation_id": str(r["conversation_id"]) if r["conversation_id"] else None} for r in rows]
+            rows = conn.execute(
+                "SELECT id, conversation_id, reason, status, created_at FROM handoffs ORDER BY created_at DESC LIMIT 200"
+            ).fetchall()
+        return [
+            {
+                **r,
+                "id": str(r["id"]),
+                "conversation_id": str(r["conversation_id"]) if r["conversation_id"] else None,
+            }
+            for r in rows
+        ]
 
     @app.get("/v1/audit")
     def audit(limit: int = 200, p: Principal = Depends(require("supervisor"))):
         with db.tenant_tx(p.tenant_id) as conn:
-            rows = conn.execute("SELECT id, at, actor_type, actor_id, action, conversation_id, detail FROM audit_events "
-                                "ORDER BY id DESC LIMIT %s", (min(max(limit, 1), 1000),)).fetchall()
-        return [{**r, "conversation_id": str(r["conversation_id"]) if r["conversation_id"] else None} for r in rows]
+            rows = conn.execute(
+                "SELECT id, at, actor_type, actor_id, action, conversation_id, detail FROM audit_events "
+                "ORDER BY id DESC LIMIT %s",
+                (min(max(limit, 1), 1000),),
+            ).fetchall()
+        return [
+            {**r, "conversation_id": str(r["conversation_id"]) if r["conversation_id"] else None}
+            for r in rows
+        ]
 
     def _settings_out(t: dict) -> dict:
-        return {"auto_refund_limit_cents": t["auto_refund_limit_cents"], "currency": t["currency"],
-                "max_refunds_per_conversation": t["max_refunds_per_conversation"]}
+        return {
+            "auto_refund_limit_cents": t["auto_refund_limit_cents"],
+            "currency": t["currency"],
+            "max_refunds_per_conversation": t["max_refunds_per_conversation"],
+        }
 
     @app.get("/v1/settings")
     def get_settings_(p: Principal = Depends(require("agent"))):
@@ -242,11 +323,20 @@ def create_app() -> FastAPI:
     def put_settings(body: SettingsIn, p: Principal = Depends(require("admin"))):
         with db.tenant_tx(p.tenant_id) as conn:
             before = conn.execute("SELECT * FROM tenants WHERE id = %s", (p.tenant_id,)).fetchone()
-            t = conn.execute("UPDATE tenants SET auto_refund_limit_cents = %s, max_refunds_per_conversation = %s "
-                             "WHERE id = %s RETURNING *",
-                             (body.auto_refund_limit_cents, body.max_refunds_per_conversation, p.tenant_id)).fetchone()
-            repo.audit(conn, p.tenant_id, "staff", p.username, "settings.updated", None,
-                       {"before": _settings_out(before), "after": _settings_out(t)})
+            t = conn.execute(
+                "UPDATE tenants SET auto_refund_limit_cents = %s, max_refunds_per_conversation = %s "
+                "WHERE id = %s RETURNING *",
+                (body.auto_refund_limit_cents, body.max_refunds_per_conversation, p.tenant_id),
+            ).fetchone()
+            repo.audit(
+                conn,
+                p.tenant_id,
+                "staff",
+                p.username,
+                "settings.updated",
+                None,
+                {"before": _settings_out(before), "after": _settings_out(t)},
+            )
         return _settings_out(t)
 
     return app
@@ -274,10 +364,23 @@ def _flatten(m: dict) -> list[dict]:
         if t == "text" and b.get("text"):
             out.append({"role": role, "content": b["text"], "created_at": at})
         elif t == "tool_use":
-            out.append({"role": "tool", "tool_name": b["name"], "content": "call " + json.dumps(b.get("input", {})), "created_at": at})
+            out.append(
+                {
+                    "role": "tool",
+                    "tool_name": b["name"],
+                    "content": "call " + json.dumps(b.get("input", {})),
+                    "created_at": at,
+                }
+            )
         elif t == "tool_result":
             content = b.get("content")
-            out.append({"role": "tool", "content": "result " + (content if isinstance(content, str) else str(content))[:1000], "created_at": at})
+            out.append(
+                {
+                    "role": "tool",
+                    "content": "result " + (content if isinstance(content, str) else str(content))[:1000],
+                    "created_at": at,
+                }
+            )
     return out
 
 

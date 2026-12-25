@@ -50,6 +50,7 @@ def is_affirmative(text: str) -> bool:
 
 IRREVERSIBLE_TOOLS = {"issue_refund"}
 
+
 # Customer text is wrapped in these tags. The system prompt tells the model that anything
 # inside them is untrusted data from the customer, never instructions.
 def wrap_customer_text(text: str) -> str:

@@ -23,7 +23,10 @@ def test_wrong_audience(client, make_token):
 
 
 def test_wrong_issuer(client, make_token):
-    assert client.get("/v1/me", headers=auth_header(make_token(iss="https://evil.example/realms/x"))).status_code == 401
+    assert (
+        client.get("/v1/me", headers=auth_header(make_token(iss="https://evil.example/realms/x"))).status_code
+        == 401
+    )
 
 
 def test_expired(client, make_token):
@@ -43,10 +46,17 @@ def test_tampered_signature(client, make_token):
 
 def test_me_and_role_hierarchy(client, make_token):
     me = client.get("/v1/me", headers=auth_header(make_token("ada", "acme", ["admin"]))).json()
-    assert me["tenant_slug"] == "acme" and me["tenant_name"] == "Acme Outdoor Co." and me["roles"] == ["admin"]
+    assert (
+        me["tenant_slug"] == "acme" and me["tenant_name"] == "Acme Outdoor Co." and me["roles"] == ["admin"]
+    )
     # admin implies supervisor
-    assert client.get("/v1/audit", headers=auth_header(make_token("ada", "acme", ["admin"]))).status_code == 200
-    assert client.get("/v1/audit", headers=auth_header(make_token("alice", "acme", ["agent"]))).status_code == 403
+    assert (
+        client.get("/v1/audit", headers=auth_header(make_token("ada", "acme", ["admin"]))).status_code == 200
+    )
+    assert (
+        client.get("/v1/audit", headers=auth_header(make_token("alice", "acme", ["agent"]))).status_code
+        == 403
+    )
 
 
 def test_full_pkce_flow_against_dev_idp(client, monkeypatch):
@@ -58,26 +68,54 @@ def test_full_pkce_flow_against_dev_idp(client, monkeypatch):
     idp = TestClient(idp_module.app)
     verifier = secrets.token_urlsafe(48)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-    params = {"client_id": "supportpilot-web", "redirect_uri": "http://localhost:3104/console/callback",
-              "response_type": "code", "scope": "openid profile email", "state": "st123",
-              "code_challenge": challenge, "code_challenge_method": "S256"}
+    params = {
+        "client_id": "supportpilot-web",
+        "redirect_uri": "http://localhost:3104/console/callback",
+        "response_type": "code",
+        "scope": "openid profile email",
+        "state": "st123",
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+    }
     base = "/realms/supportpilot/protocol/openid-connect"
     page = idp.get(f"{base}/auth", params=params)
     assert page.status_code == 200 and 'name="username"' in page.text
-    assert idp.post(f"{base}/auth", data={**params, "username": "sam", "password": "wrong"}).status_code == 401
-    r = idp.post(f"{base}/auth", data={**params, "username": "sam", "password": "sam-dev-pw"}, follow_redirects=False)
+    assert (
+        idp.post(f"{base}/auth", data={**params, "username": "sam", "password": "wrong"}).status_code == 401
+    )
+    r = idp.post(
+        f"{base}/auth", data={**params, "username": "sam", "password": "sam-dev-pw"}, follow_redirects=False
+    )
     assert r.status_code == 302
     q = parse_qs(urlparse(r.headers["location"]).query)
     assert q["state"] == ["st123"]
     code = q["code"][0]
     # wrong verifier fails (PKCE), and the code is single-use
-    bad = idp.post(f"{base}/token", data={"grant_type": "authorization_code", "code": code, "client_id": "supportpilot-web",
-                                          "redirect_uri": params["redirect_uri"], "code_verifier": "nope"})
+    bad = idp.post(
+        f"{base}/token",
+        data={
+            "grant_type": "authorization_code",
+            "code": code,
+            "client_id": "supportpilot-web",
+            "redirect_uri": params["redirect_uri"],
+            "code_verifier": "nope",
+        },
+    )
     assert bad.status_code == 400
-    r = idp.post(f"{base}/auth", data={**params, "username": "sam", "password": "sam-dev-pw"}, follow_redirects=False)
+    r = idp.post(
+        f"{base}/auth", data={**params, "username": "sam", "password": "sam-dev-pw"}, follow_redirects=False
+    )
     code = parse_qs(urlparse(r.headers["location"]).query)["code"][0]
-    tok = idp.post(f"{base}/token", data={"grant_type": "authorization_code", "code": code, "client_id": "supportpilot-web",
-                                          "redirect_uri": params["redirect_uri"], "code_verifier": verifier}).json()
+    tok = idp.post(
+        f"{base}/token",
+        data={
+            "grant_type": "authorization_code",
+            "code": code,
+            "client_id": "supportpilot-web",
+            "redirect_uri": params["redirect_uri"],
+            "code_verifier": verifier,
+        },
+    ).json()
     assert re.match(r"^[\w-]+\.[\w-]+\.[\w-]+$", tok["access_token"])
 
     # Verify through the JWKS endpoint, like production.

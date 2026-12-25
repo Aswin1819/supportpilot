@@ -61,7 +61,9 @@ class CommerceAdapter(Protocol):
 
 class PaymentsAdapter(Protocol):
     def refundable_cents(self, payment_ref: str) -> int: ...
-    def create_refund(self, payment_ref: str, amount_cents: int, idempotency_key: str, metadata: dict) -> RefundResult: ...
+    def create_refund(
+        self, payment_ref: str, amount_cents: int, idempotency_key: str, metadata: dict
+    ) -> RefundResult: ...
 
 
 def _cents(price: str) -> int:
@@ -76,31 +78,53 @@ class ShopifyAdapter:
 
     def find_order(self, order_name: str) -> Order | None:
         name = order_name if order_name.startswith("#") else f"#{order_name}"
-        resp = self.http.request("GET", f"{self.base}/orders.json", params={"name": name, "status": "any"}, headers=self.headers)
+        resp = self.http.request(
+            "GET", f"{self.base}/orders.json", params={"name": name, "status": "any"}, headers=self.headers
+        )
         if resp.status_code != 200:
             raise UpstreamError("shopify", f"HTTP {resp.status_code}", resp.status_code)
         orders = resp.json().get("orders", [])
         if not orders:
             return None
         o = orders[0]
-        pi = next((a["value"] for a in o.get("note_attributes", []) if a.get("name") == "stripe_payment_intent"), None)
+        pi = next(
+            (a["value"] for a in o.get("note_attributes", []) if a.get("name") == "stripe_payment_intent"),
+            None,
+        )
         return Order(
-            id=str(o["id"]), name=o["name"], email=(o.get("email") or "").lower(), created_at=o["created_at"],
-            currency=o.get("currency", "USD").lower(), total_cents=_cents(o["total_price"]),
+            id=str(o["id"]),
+            name=o["name"],
+            email=(o.get("email") or "").lower(),
+            created_at=o["created_at"],
+            currency=o.get("currency", "USD").lower(),
+            total_cents=_cents(o["total_price"]),
             refunded_cents=0,  # authoritative refundable amount comes from the payment provider
-            financial_status=o.get("financial_status", ""), fulfillment_status=o.get("fulfillment_status"),
-            line_items=[{"title": li["title"], "quantity": li["quantity"], "price": li["price"], "sku": li.get("sku")} for li in o.get("line_items", [])],
-            payment_ref=pi, customer=o.get("customer", {}), shipping_address=o.get("shipping_address", {}),
+            financial_status=o.get("financial_status", ""),
+            fulfillment_status=o.get("fulfillment_status"),
+            line_items=[
+                {"title": li["title"], "quantity": li["quantity"], "price": li["price"], "sku": li.get("sku")}
+                for li in o.get("line_items", [])
+            ],
+            payment_ref=pi,
+            customer=o.get("customer", {}),
+            shipping_address=o.get("shipping_address", {}),
         )
 
     def get_shipments(self, order_id: str) -> list[Shipment]:
-        resp = self.http.request("GET", f"{self.base}/orders/{order_id}/fulfillments.json", headers=self.headers)
+        resp = self.http.request(
+            "GET", f"{self.base}/orders/{order_id}/fulfillments.json", headers=self.headers
+        )
         if resp.status_code != 200:
             raise UpstreamError("shopify", f"HTTP {resp.status_code}", resp.status_code)
         return [
-            Shipment(carrier=f.get("tracking_company"), tracking_number=f.get("tracking_number"),
-                     tracking_url=f.get("tracking_url"), status=f.get("shipment_status") or f.get("status", "unknown"),
-                     estimated_delivery_at=f.get("estimated_delivery_at"), delivered_at=f.get("delivered_at"))
+            Shipment(
+                carrier=f.get("tracking_company"),
+                tracking_number=f.get("tracking_number"),
+                tracking_url=f.get("tracking_url"),
+                status=f.get("shipment_status") or f.get("status", "unknown"),
+                estimated_delivery_at=f.get("estimated_delivery_at"),
+                delivered_at=f.get("delivered_at"),
+            )
             for f in resp.json().get("fulfillments", [])
         ]
 
@@ -115,8 +139,12 @@ class StripeAdapter:
         self.headers = {"Authorization": f"Bearer {secret_key}", "Stripe-Version": "2024-06-20"}
 
     def refundable_cents(self, payment_ref: str) -> int:
-        resp = self.http.request("GET", f"{self.base}/v1/payment_intents/{payment_ref}",
-                                 params={"expand[]": "latest_charge"}, headers=self.headers)
+        resp = self.http.request(
+            "GET",
+            f"{self.base}/v1/payment_intents/{payment_ref}",
+            params={"expand[]": "latest_charge"},
+            headers=self.headers,
+        )
         if resp.status_code != 200:
             raise UpstreamError("stripe", f"HTTP {resp.status_code}", resp.status_code, resp.json())
         pi = resp.json()
@@ -127,18 +155,26 @@ class StripeAdapter:
             refunded = pi.get("amount_refunded", 0)
         return int(pi.get("amount_received", pi["amount"])) - int(refunded)
 
-    def create_refund(self, payment_ref: str, amount_cents: int, idempotency_key: str, metadata: dict) -> RefundResult:
+    def create_refund(
+        self, payment_ref: str, amount_cents: int, idempotency_key: str, metadata: dict
+    ) -> RefundResult:
         data = {"payment_intent": payment_ref, "amount": str(amount_cents), "reason": "requested_by_customer"}
         data.update({f"metadata[{k}]": str(v) for k, v in metadata.items()})
         resp = self.http.request(
-            "POST", f"{self.base}/v1/refunds", data=data,
+            "POST",
+            f"{self.base}/v1/refunds",
+            data=data,
             headers={**self.headers, "Idempotency-Key": idempotency_key},
         )
         if resp.status_code != 200:
             raise UpstreamError("stripe", f"HTTP {resp.status_code}", resp.status_code, resp.json())
         r = resp.json()
-        return RefundResult(id=r["id"], amount_cents=r["amount"], status=r["status"],
-                            replayed=resp.headers.get("Idempotent-Replayed") == "true")
+        return RefundResult(
+            id=r["id"],
+            amount_cents=r["amount"],
+            status=r["status"],
+            replayed=resp.headers.get("Idempotent-Replayed") == "true",
+        )
 
 
 # ---------------------------------------------------------------------------- factory
@@ -155,8 +191,14 @@ _cache: dict[str, TenantIntegrations] = {}
 _cache_lock = threading.Lock()
 
 
-def build_integrations(store_key: str, settings: Settings | None = None, *, chaos: bool | None = None,
-                       sleep=None, fixtures: dict | None = None) -> TenantIntegrations:
+def build_integrations(
+    store_key: str,
+    settings: Settings | None = None,
+    *,
+    chaos: bool | None = None,
+    sleep=None,
+    fixtures: dict | None = None,
+) -> TenantIntegrations:
     s = settings or get_settings()
     chaos = s.chaos_enabled if chaos is None else chaos
     real_tenant = os.getenv("REAL_INTEGRATIONS_TENANT", "acme")
@@ -172,31 +214,43 @@ def build_integrations(store_key: str, settings: Settings | None = None, *, chao
     # Shopify
     if s.use_real_shopify and store_key == real_tenant:
         shop_client = httpx.Client(timeout=10)
-        commerce = ShopifyAdapter(ResilientClient("shopify", shop_client, policy, CircuitBreaker("shopify"), **kw),
-                                  f"https://{s.shopify_shop_domain}", s.shopify_access_token or "", s.shopify_api_version)
+        commerce = ShopifyAdapter(
+            ResilientClient("shopify", shop_client, policy, CircuitBreaker("shopify"), **kw),
+            f"https://{s.shopify_shop_domain}",
+            s.shopify_access_token or "",
+            s.shopify_api_version,
+        )
         mode = "real"
     else:
         t = wrap(httpx.MockTransport(ShopifyEmulator(store_key, fixtures)))
         if isinstance(t, ChaosTransport):
             chaos_layers.append(t)
         commerce = ShopifyAdapter(
-            ResilientClient("shopify", httpx.Client(transport=t, timeout=10), policy, CircuitBreaker("shopify"), **kw),
-            "https://emulated.myshopify.local", "shpat_emulated_token",
+            ResilientClient(
+                "shopify", httpx.Client(transport=t, timeout=10), policy, CircuitBreaker("shopify"), **kw
+            ),
+            "https://emulated.myshopify.local",
+            "shpat_emulated_token",
         )
         mode = "emulated"
     # Stripe
     stripe_emu = None
     if s.use_real_stripe and store_key == real_tenant:
-        payments = StripeAdapter(ResilientClient("stripe", httpx.Client(timeout=15), policy, CircuitBreaker("stripe"), **kw),
-                                 s.stripe_secret_key or "")
+        payments = StripeAdapter(
+            ResilientClient("stripe", httpx.Client(timeout=15), policy, CircuitBreaker("stripe"), **kw),
+            s.stripe_secret_key or "",
+        )
     else:
         stripe_emu = StripeEmulator(store_key, fixtures)
         t = wrap(httpx.MockTransport(stripe_emu))
         if isinstance(t, ChaosTransport):
             chaos_layers.append(t)
         payments = StripeAdapter(
-            ResilientClient("stripe", httpx.Client(transport=t, timeout=15), policy, CircuitBreaker("stripe"), **kw),
-            "sk_test_emulated", base_url="https://emulated.stripe.local",
+            ResilientClient(
+                "stripe", httpx.Client(transport=t, timeout=15), policy, CircuitBreaker("stripe"), **kw
+            ),
+            "sk_test_emulated",
+            base_url="https://emulated.stripe.local",
         )
     return TenantIntegrations(commerce, payments, mode, stripe_emu, chaos_layers)
 
@@ -219,4 +273,10 @@ def clear_integrations() -> None:
         _cache.clear()
 
 
-__all__ = ["load_store_fixtures", "build_integrations", "get_integrations", "set_integrations", "clear_integrations"]
+__all__ = [
+    "load_store_fixtures",
+    "build_integrations",
+    "get_integrations",
+    "set_integrations",
+    "clear_integrations",
+]

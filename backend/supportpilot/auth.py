@@ -66,8 +66,13 @@ def verify_token(token: str) -> dict:
     try:
         key = _key_resolver["fn"](token)
         return jwt.decode(
-            token, key, algorithms=["RS256"], audience=s.oidc_audience, issuer=s.oidc_issuer,
-            options={"require": ["exp", "iat", "iss", "sub"]}, leeway=30,
+            token,
+            key,
+            algorithms=["RS256"],
+            audience=s.oidc_audience,
+            issuer=s.oidc_issuer,
+            options={"require": ["exp", "iat", "iss", "sub"]},
+            leeway=30,
         )
     except jwt.ExpiredSignatureError as e:
         raise HTTPException(401, "token expired") from e
@@ -91,9 +96,15 @@ def current_principal(request: Request) -> Principal:
     if not tenant_id:
         raise HTTPException(403, "unknown tenant")
     roles = [r for r in claims.get("realm_access", {}).get("roles", []) if r in ROLE_ORDER]
-    return Principal(sub=claims["sub"], username=claims.get("preferred_username", claims["sub"]),
-                     name=claims.get("name", ""), email=claims.get("email", ""), tenant_slug=slug,
-                     tenant_id=str(tenant_id), roles=roles)
+    return Principal(
+        sub=claims["sub"],
+        username=claims.get("preferred_username", claims["sub"]),
+        name=claims.get("name", ""),
+        email=claims.get("email", ""),
+        tenant_slug=slug,
+        tenant_id=str(tenant_id),
+        roles=roles,
+    )
 
 
 def require(role: str):

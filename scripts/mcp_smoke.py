@@ -1,6 +1,6 @@
 """Connect to the running MCP server with the official MCP Python client and exercise it.
 
-    python scripts/mcp_smoke.py [--url http://localhost:8204/mcp] [--token dev-mcp-token]
+python scripts/mcp_smoke.py [--url http://localhost:8204/mcp] [--token dev-mcp-token]
 """
 
 from __future__ import annotations
@@ -26,9 +26,25 @@ async def main(url: str, token: str | None) -> None:
 
         await call("track_shipment", {"order_number": "#1001", "email": "jane.doe@example.com"})
         await call("search_policy", {"query": "return window"})
-        await call("issue_refund", {"order_number": "#1003", "email": "raj.patel@example.com", "amount": 250, "reason": "MCP smoke test"})
-        out = await call("issue_refund", {"order_number": "#1003", "email": "raj.patel@example.com", "amount": 250,
-                                          "reason": "MCP smoke test", "confirm": True})
+        await call(
+            "issue_refund",
+            {
+                "order_number": "#1003",
+                "email": "raj.patel@example.com",
+                "amount": 250,
+                "reason": "MCP smoke test",
+            },
+        )
+        out = await call(
+            "issue_refund",
+            {
+                "order_number": "#1003",
+                "email": "raj.patel@example.com",
+                "amount": 250,
+                "reason": "MCP smoke test",
+                "confirm": True,
+            },
+        )
         assert out.get("status") in {"pending_approval", None} or "error" in out
 
 

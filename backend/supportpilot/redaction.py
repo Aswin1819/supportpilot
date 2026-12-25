@@ -74,6 +74,7 @@ def luhn_ok(digits: str) -> bool:
 
 def _sub_all(text: str, repl: Callable[[str, str], str]) -> str:
     for kind, pattern in _PATTERNS:
+
         def _r(m: re.Match[str], kind: str = kind) -> str:
             value = m.group(0)
             if kind == "CARD" and not luhn_ok(value):

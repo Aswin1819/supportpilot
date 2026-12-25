@@ -29,8 +29,13 @@ def _scripted(statuses: list[int], headers=None):
 
 
 def _client(handler, sleeps, **kw):
-    return ResilientClient("svc", httpx.Client(transport=httpx.MockTransport(handler)),
-                           RetryPolicy(max_attempts=4, base_delay_s=0.1), sleep=sleeps.append, **kw)
+    return ResilientClient(
+        "svc",
+        httpx.Client(transport=httpx.MockTransport(handler)),
+        RetryPolicy(max_attempts=4, base_delay_s=0.1),
+        sleep=sleeps.append,
+        **kw,
+    )
 
 
 def test_retries_5xx_then_succeeds():
@@ -102,10 +107,12 @@ def test_lost_response_plus_idempotency_key_refunds_exactly_once():
 
     from supportpilot.integrations.adapters import StripeAdapter
 
-    http = ResilientClient("stripe", httpx.Client(transport=LoseFirstResponse()), RetryPolicy(), sleep=lambda s: None)
+    http = ResilientClient(
+        "stripe", httpx.Client(transport=LoseFirstResponse()), RetryPolicy(), sleep=lambda s: None
+    )
     stripe = StripeAdapter(http, "sk_test_x", base_url="https://stripe.test")
     r = stripe.create_refund("pi_3Acme1002Jane", 4500, "idem-1", {})
-    assert r.replayed is True           # second attempt got the stored response
+    assert r.replayed is True  # second attempt got the stored response
     assert emu.refund_create_calls == 1  # money moved once
     assert emu.payment_intents["pi_3Acme1002Jane"]["amount_refunded"] == 4500
 
@@ -114,8 +121,15 @@ def test_same_idempotency_key_different_params_rejected():
     emu = StripeEmulator("acme")
     t = httpx.Client(transport=httpx.MockTransport(emu))
     h = {"Authorization": "Bearer sk_test_x", "Idempotency-Key": "k"}
-    assert t.post("https://s/v1/refunds", data={"payment_intent": "pi_3Acme1002Jane", "amount": "100"}, headers=h).status_code == 200
-    r = t.post("https://s/v1/refunds", data={"payment_intent": "pi_3Acme1002Jane", "amount": "200"}, headers=h)
+    assert (
+        t.post(
+            "https://s/v1/refunds", data={"payment_intent": "pi_3Acme1002Jane", "amount": "100"}, headers=h
+        ).status_code
+        == 200
+    )
+    r = t.post(
+        "https://s/v1/refunds", data={"payment_intent": "pi_3Acme1002Jane", "amount": "200"}, headers=h
+    )
     assert r.status_code == 400 and r.json()["error"]["type"] == "idempotency_error"
 
 
@@ -129,7 +143,9 @@ def test_live_stripe_keys_are_refused():
 def test_whole_stack_survives_chaos():
     """With 30% injected failures (429, 5xx before and after processing) lookups still work
     and refunds still happen exactly once."""
-    s = Settings(chaos_enabled=True, chaos_error_rate=0.3, chaos_429_rate=0.1, chaos_latency_ms=0, chaos_seed=7)
+    s = Settings(
+        chaos_enabled=True, chaos_error_rate=0.3, chaos_429_rate=0.1, chaos_latency_ms=0, chaos_seed=7
+    )
     integ = build_integrations("acme", s, sleep=lambda _s: None)
     ok = 0
     for _ in range(20):

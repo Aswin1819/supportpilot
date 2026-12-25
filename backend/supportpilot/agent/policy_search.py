@@ -14,12 +14,25 @@ from dataclasses import dataclass
 from functools import lru_cache
 from importlib import resources
 
-_STOP = set("a an the and or of to in on for is are be can i my me we you your our it if with at by do does how what when "
-            "this that from as will was have has not no yes there their them they please".split())
-SYNONYMS = {"refund": ["return", "money"], "return": ["refund"], "ship": ["deliver", "shipping"],
-            "deliver": ["ship", "shipping"], "broken": ["damaged", "defective"], "damage": ["damaged"],
-            "sale": ["clearance", "final"], "abroad": ["international"], "canada": ["international"],
-            "europe": ["international"], "lost": ["missing"], "missing": ["lost"], "late": ["shipping"]}
+_STOP = set(
+    "a an the and or of to in on for is are be can i my me we you your our it if with at by do does how what when "
+    "this that from as will was have has not no yes there their them they please".split()
+)
+SYNONYMS = {
+    "refund": ["return", "money"],
+    "return": ["refund"],
+    "ship": ["deliver", "shipping"],
+    "deliver": ["ship", "shipping"],
+    "broken": ["damaged", "defective"],
+    "damage": ["damaged"],
+    "sale": ["clearance", "final"],
+    "abroad": ["international"],
+    "canada": ["international"],
+    "europe": ["international"],
+    "lost": ["missing"],
+    "missing": ["lost"],
+    "late": ["shipping"],
+}
 
 
 def _stem(w: str) -> str:
@@ -51,7 +64,9 @@ def load_policy(store_key: str) -> tuple[Section, ...]:
     for block in re.split(r"^## ", md, flags=re.M)[1:]:
         head, _, body = block.partition("\n")
         m = re.match(r"(.*?)\s*\{#([\w-]+)\}", head)
-        title, anchor = (m.group(1), m.group(2)) if m else (head.strip(), re.sub(r"\W+", "-", head.lower()).strip("-"))
+        title, anchor = (
+            (m.group(1), m.group(2)) if m else (head.strip(), re.sub(r"\W+", "-", head.lower()).strip("-"))
+        )
         sections.append(Section(f"policy:{anchor}", title.strip(), body.strip()))
     return tuple(sections)
 
@@ -75,4 +90,6 @@ def search(store_key: str, query: str, k: int = 3) -> list[dict]:
         if score > 0:
             scored.append((score, s))
     scored.sort(key=lambda x: -x[0])
-    return [{"citation": s.id, "title": s.title, "text": s.text, "score": round(sc, 3)} for sc, s in scored[:k]]
+    return [
+        {"citation": s.id, "title": s.title, "text": s.text, "score": round(sc, 3)} for sc, s in scored[:k]
+    ]

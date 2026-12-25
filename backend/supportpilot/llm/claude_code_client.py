@@ -90,7 +90,9 @@ def render_transcript(messages: list[dict]) -> str:
                 if b.get("type") == "text" and b["text"].strip():
                     lines.append(f"[assistant reply]\n{b['text']}")
                 elif b.get("type") == "tool_use":
-                    lines.append(f"[assistant tool call {b['id']}] {b['name']} {json.dumps(b.get('input', {}), sort_keys=True)}")
+                    lines.append(
+                        f"[assistant tool call {b['id']}] {b['name']} {json.dumps(b.get('input', {}), sort_keys=True)}"
+                    )
     return "\n\n".join(lines)
 
 
@@ -110,8 +112,14 @@ class ClaudeCodeLLM:
 
     name = "claude_code"
 
-    def __init__(self, model: str = "opus", max_calls: int | None = None, timeout_s: float = 180.0,
-                 cli_path: str | None = None, query_fn: Any = None):
+    def __init__(
+        self,
+        model: str = "opus",
+        max_calls: int | None = None,
+        timeout_s: float = 180.0,
+        cli_path: str | None = None,
+        query_fn: Any = None,
+    ):
         self.model = model
         self.max_calls = max_calls
         self.timeout_s = timeout_s
@@ -142,7 +150,12 @@ class ClaudeCodeLLM:
                     raise
         finally:
             LLM_LATENCY.labels(self.name).observe(time.perf_counter() - t0)
-        for kind in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"):
+        for kind in (
+            "input_tokens",
+            "output_tokens",
+            "cache_read_input_tokens",
+            "cache_creation_input_tokens",
+        ):
             if resp.usage.get(kind):
                 LLM_TOKENS.labels(self.name, kind.replace("_tokens", "")).inc(resp.usage[kind])
         return resp
@@ -164,16 +177,16 @@ class ClaudeCodeLLM:
         return ClaudeAgentOptions(
             system_prompt=system,
             model=self.model,
-            tools=[],                                     # no built-in Claude Code tools
+            tools=[],  # no built-in Claude Code tools
             mcp_servers={SERVER: server},
-            strict_mcp_config=True,                       # ignore the user's own MCP servers
+            strict_mcp_config=True,  # ignore the user's own MCP servers
             allowed_tools=[PREFIX + t["name"] for t in tools],
-            permission_mode="dontAsk",                    # anything else is denied, never prompted
+            permission_mode="dontAsk",  # anything else is denied, never prompted
             max_turns=1,
-            setting_sources=[],                           # no user/project settings, CLAUDE.md or hooks
+            setting_sources=[],  # no user/project settings, CLAUDE.md or hooks
             skills=[],
             plugins=[],
-            verbatim_prompts=True,                        # no @file expansion of customer text
+            verbatim_prompts=True,  # no @file expansion of customer text
             cwd=self._cwd,
             env=child_env(),
             **({"cli_path": self.cli_path} if self.cli_path else {}),
@@ -201,23 +214,32 @@ class ClaudeCodeLLM:
                     if source and source not in ("none", "/login managed key"):
                         error = ClaudeCodeUnavailable(
                             f"Claude Code would authenticate with {source}; the claude_code provider must use "
-                            "the Claude login (subscription). Unset that credential or use LLM_PROVIDER=anthropic.")
+                            "the Claude login (subscription). Unset that credential or use LLM_PROVIDER=anthropic."
+                        )
                         break
                 elif isinstance(msg, AssistantMessage):
                     if msg.error:
-                        error = ClaudeCodeUnavailable(f"Claude Code error: {msg.error}. If the login expired, run "
-                                                      "`claude` and sign in again (or set CLAUDE_CODE_OAUTH_TOKEN).")
+                        error = ClaudeCodeUnavailable(
+                            f"Claude Code error: {msg.error}. If the login expired, run "
+                            "`claude` and sign in again (or set CLAUDE_CODE_OAUTH_TOKEN)."
+                        )
                         break
                     for b in msg.content:
                         if isinstance(b, TextBlock) and b.text.strip():
                             content.append({"type": "text", "text": b.text})
                         elif isinstance(b, ToolUseBlock):
-                            tool_name = b.name[len(PREFIX):] if b.name.startswith(PREFIX) else b.name
+                            tool_name = b.name[len(PREFIX) :] if b.name.startswith(PREFIX) else b.name
                             if tool_name not in names:  # never pass through a tool we didn't offer
                                 log.warning("claude_code_unknown_tool", tool=b.name)
                                 continue
-                            content.append({"type": "tool_use", "id": b.id or f"toolu_{uuid.uuid4().hex[:20]}",
-                                            "name": tool_name, "input": b.input or {}})
+                            content.append(
+                                {
+                                    "type": "tool_use",
+                                    "id": b.id or f"toolu_{uuid.uuid4().hex[:20]}",
+                                    "name": tool_name,
+                                    "input": b.input or {},
+                                }
+                            )
                     if msg.usage:
                         usage = msg.usage
                     stop_reason = msg.stop_reason or stop_reason
@@ -225,11 +247,16 @@ class ClaudeCodeLLM:
                     result_subtype = msg.subtype
                     result_text = msg.result or ""
                     usage = msg.usage or usage
-                    if msg.is_error and not any(b["type"] == "tool_use" for b in content) and msg.subtype != "error_max_turns":
+                    if (
+                        msg.is_error
+                        and not any(b["type"] == "tool_use" for b in content)
+                        and msg.subtype != "error_max_turns"
+                    ):
                         errs = "; ".join(msg.errors or []) or result_text or msg.subtype
                         error = ClaudeCodeUnavailable(
                             f"Claude Code call failed ({msg.subtype}, status {msg.api_error_status}): {errs}. "
-                            "If the login expired, run `claude` and sign in again.")
+                            "If the login expired, run `claude` and sign in again."
+                        )
                     stop_reason = msg.stop_reason or stop_reason
         except Exception as exc:  # noqa: BLE001 - SDK raises after a terminal error result
             # With max_turns=1 a tool call ends the run with error_max_turns, and the CLI then

@@ -17,6 +17,7 @@ Run:
   .venv\\Scripts\\python docs/guide/build_guide.py [--tools-dir D:/fde-cache/supportpilot/guide-tools]
   Env: GUIDE_TOOLS_DIR (same as --tools-dir), GUIDE_BROWSER_CHANNEL (chrome | msedge).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -26,8 +27,8 @@ import re
 import sys
 from pathlib import Path
 
-import pymupdf as fitz
 import markdown
+import pymupdf as fitz
 from playwright.sync_api import sync_playwright
 
 HERE = Path(__file__).resolve().parent
@@ -46,12 +47,26 @@ MERMAID_CONFIG = {
     "securityLevel": "strict",
     "fontFamily": "Segoe UI, Arial, sans-serif",
     "themeVariables": {
-        "primaryColor": "#eef3fb", "primaryBorderColor": "#4a6fa5", "primaryTextColor": "#1d2733",
-        "lineColor": "#4a5a70", "secondaryColor": "#f4f6f8", "tertiaryColor": "#fafbfc",
-        "clusterBkg": "#f7f9fc", "clusterBorder": "#a9b8cc", "fontSize": "15px",
-        "actorBkg": "#eef3fb", "actorBorder": "#4a6fa5", "noteBkgColor": "#fff7e6",
+        "primaryColor": "#eef3fb",
+        "primaryBorderColor": "#4a6fa5",
+        "primaryTextColor": "#1d2733",
+        "lineColor": "#4a5a70",
+        "secondaryColor": "#f4f6f8",
+        "tertiaryColor": "#fafbfc",
+        "clusterBkg": "#f7f9fc",
+        "clusterBorder": "#a9b8cc",
+        "fontSize": "15px",
+        "actorBkg": "#eef3fb",
+        "actorBorder": "#4a6fa5",
+        "noteBkgColor": "#fff7e6",
     },
-    "flowchart": {"htmlLabels": True, "curve": "basis", "nodeSpacing": 28, "rankSpacing": 34, "useMaxWidth": False},
+    "flowchart": {
+        "htmlLabels": True,
+        "curve": "basis",
+        "nodeSpacing": 28,
+        "rankSpacing": 34,
+        "useMaxWidth": False,
+    },
     "sequence": {"mirrorActors": False, "useMaxWidth": False, "messageFontSize": 14, "actorFontSize": 14},
 }
 
@@ -93,10 +108,12 @@ figcaption { font-size: 9pt; color: #4a5a70; margin-top: 5pt; font-style: italic
 .toc li .pg { min-width: 18pt; text-align: right; font-variant-numeric: tabular-nums; }
 """
 
-FOOTER = ('<div style="width:100%;font-size:8pt;color:#6b7a8c;font-family:Segoe UI,Arial,sans-serif;'
-          'padding:0 18mm;display:flex;justify-content:space-between;">'
-          '<span>SupportPilot: an end-to-end guide</span>'
-          '<span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>')
+FOOTER = (
+    '<div style="width:100%;font-size:8pt;color:#6b7a8c;font-family:Segoe UI,Arial,sans-serif;'
+    'padding:0 18mm;display:flex;justify-content:space-between;">'
+    "<span>SupportPilot: an end-to-end guide</span>"
+    '<span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>'
+)
 
 
 def render_diagrams(page, blocks: list[tuple[str, str, str]]) -> dict[str, str]:
@@ -110,28 +127,34 @@ def render_diagrams(page, blocks: list[tuple[str, str, str]]) -> dict[str, str]:
         if "Syntax error" in svg or "<svg" not in svg:
             raise SystemExit(f"Mermaid failed for {name}")
         # Make the file a stand-alone, valid SVG document.
-        (DIAGRAMS / f"{name}.svg").write_text('<?xml version="1.0" encoding="UTF-8"?>\n' + svg, encoding="utf-8")
+        (DIAGRAMS / f"{name}.svg").write_text(
+            '<?xml version="1.0" encoding="UTF-8"?>\n' + svg, encoding="utf-8"
+        )
         svgs[name] = svg
         print(f"  diagram {name}: {len(svg) // 1024} KB")
     return svgs
 
 
-def build_html(md_text: str, svgs: dict[str, str], captions: dict[str, str], toc_pages: dict[str, int] | None) -> tuple[str, list[tuple[int, str, str]]]:
+def build_html(
+    md_text: str, svgs: dict[str, str], captions: dict[str, str], toc_pages: dict[str, int] | None
+) -> tuple[str, list[tuple[int, str, str]]]:
     meta = {}
     fm = FRONT_MATTER.match(md_text)
     if fm:
         for line in fm.group(1).splitlines():
             k, _, v = line.partition(":")
             meta[k.strip()] = v.strip()
-        md_text = md_text[fm.end():]
+        md_text = md_text[fm.end() :]
 
     def figure(m: re.Match) -> str:
         name = m.group(1)
         return f'\n<figure id="fig-{name}">{svgs[name]}<figcaption>{html.escape(captions[name])}</figcaption></figure>\n'
 
     md_text = MERMAID_BLOCK.sub(figure, md_text)
-    md = markdown.Markdown(extensions=["tables", "fenced_code", "toc", "sane_lists"],
-                           extension_configs={"toc": {"toc_depth": "1-2"}})
+    md = markdown.Markdown(
+        extensions=["tables", "fenced_code", "toc", "sane_lists"],
+        extension_configs={"toc": {"toc_depth": "1-2"}},
+    )
     body = md.convert(md_text)
 
     entries: list[tuple[int, str, str]] = []
@@ -145,16 +168,22 @@ def build_html(md_text: str, svgs: dict[str, str], captions: dict[str, str], toc
     items = []
     for level, hid, name in entries:
         pg = str(toc_pages.get(hid, "")) if toc_pages else "00"
-        items.append(f'<li class="l{level}"><a href="#{hid}">{html.escape(name)}</a>'
-                     f'<span class="dots"></span><span class="pg">{pg}</span></li>')
-    cover = (f'<section class="cover"><h1>{html.escape(meta.get("title", "SupportPilot"))}</h1>'
-             f'<div class="sub">{html.escape(meta.get("subtitle", ""))}</div>'
-             '<div class="meta">A learning guide to the whole project: the problem, the design, '
-             'how to run and test it, the eval results, the postmortem, and how to explain it.<br>'
-             'Built from <code>docs/guide/supportpilot-guide.md</code> by <code>docs/guide/build_guide.py</code>.</div></section>')
+        items.append(
+            f'<li class="l{level}"><a href="#{hid}">{html.escape(name)}</a>'
+            f'<span class="dots"></span><span class="pg">{pg}</span></li>'
+        )
+    cover = (
+        f'<section class="cover"><h1>{html.escape(meta.get("title", "SupportPilot"))}</h1>'
+        f'<div class="sub">{html.escape(meta.get("subtitle", ""))}</div>'
+        '<div class="meta">A learning guide to the whole project: the problem, the design, '
+        "how to run and test it, the eval results, the postmortem, and how to explain it.<br>"
+        "Built from <code>docs/guide/supportpilot-guide.md</code> by <code>docs/guide/build_guide.py</code>.</div></section>"
+    )
     toc = f'<section class="toc"><h1 id="contents">Contents</h1><ol>{"".join(items)}</ol></section>'
-    doc = (f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>{html.escape(meta.get("title", ""))}</title>'
-           f'<style>{CSS}</style></head><body>{cover}{toc}<main>{body}</main></body></html>')
+    doc = (
+        f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>{html.escape(meta.get("title", ""))}</title>'
+        f"<style>{CSS}</style></head><body>{cover}{toc}<main>{body}</main></body></html>"
+    )
     return doc, entries
 
 
@@ -180,9 +209,15 @@ def heading_pages(pdf_path: Path, entries: list[tuple[int, str, str]]) -> dict[s
 def print_pdf(page, html_doc: str) -> None:
     OUT_HTML.write_text(html_doc, encoding="utf-8")
     page.goto(OUT_HTML.as_uri())
-    page.pdf(path=str(OUT_PDF), format="A4", print_background=True, display_header_footer=True,
-             header_template="<span></span>", footer_template=FOOTER,
-             margin={"top": "18mm", "bottom": "18mm", "left": "18mm", "right": "18mm"})
+    page.pdf(
+        path=str(OUT_PDF),
+        format="A4",
+        print_background=True,
+        display_header_footer=True,
+        header_template="<span></span>",
+        footer_template=FOOTER,
+        margin={"top": "18mm", "bottom": "18mm", "left": "18mm", "right": "18mm"},
+    )
 
 
 def main() -> int:
@@ -193,8 +228,11 @@ def main() -> int:
 
     mermaid_js = Path(args.tools_dir) / "node_modules" / "mermaid" / "dist" / "mermaid.min.js"
     if not mermaid_js.exists():
-        print(f"Mermaid not found at {mermaid_js}.\nRun: npm install --prefix {args.tools_dir} "
-              f"(after copying {HERE / 'tools' / 'package.json'} there)", file=sys.stderr)
+        print(
+            f"Mermaid not found at {mermaid_js}.\nRun: npm install --prefix {args.tools_dir} "
+            f"(after copying {HERE / 'tools' / 'package.json'} there)",
+            file=sys.stderr,
+        )
         return 2
 
     md_text = SRC.read_text(encoding="utf-8")
@@ -203,6 +241,7 @@ def main() -> int:
     print(f"{len(blocks)} diagrams in {SRC.name}")
 
     import json
+
     with sync_playwright() as p:
         browser = p.chromium.launch(channel=args.channel)
         page = browser.new_page()
@@ -212,10 +251,10 @@ def main() -> int:
         svgs = render_diagrams(page, blocks)
 
         html1, entries = build_html(md_text, svgs, captions, None)
-        print_pdf(page, html1)                       # pass 1: placeholder page numbers
+        print_pdf(page, html1)  # pass 1: placeholder page numbers
         pages = heading_pages(OUT_PDF, entries)
         html2, _ = build_html(md_text, svgs, captions, pages)
-        print_pdf(page, html2)                       # pass 2: real page numbers
+        print_pdf(page, html2)  # pass 2: real page numbers
         if heading_pages(OUT_PDF, entries) != pages:
             print("  warning: page numbers shifted between passes", file=sys.stderr)
         browser.close()

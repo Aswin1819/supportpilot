@@ -55,15 +55,17 @@ def database():
         c.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(dbname)))
         c.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(dbname)))
     app_info = {**info, "user": "supportpilot_app", "password": "supportpilot_app_test"}
-    os.environ.update({
-        "DATABASE_ADMIN_URL": admin,
-        "DATABASE_URL": psycopg.conninfo.make_conninfo(**app_info),
-        "APP_DB_PASSWORD": "supportpilot_app_test",
-        "LLM_PROVIDER": "fake",
-        "OIDC_ISSUER": ISSUER,
-        "CHAOS_ENABLED": "false",
-        "LOG_LEVEL": "WARNING",
-    })
+    os.environ.update(
+        {
+            "DATABASE_ADMIN_URL": admin,
+            "DATABASE_URL": psycopg.conninfo.make_conninfo(**app_info),
+            "APP_DB_PASSWORD": "supportpilot_app_test",
+            "LLM_PROVIDER": "fake",
+            "OIDC_ISSUER": ISSUER,
+            "CHAOS_ENABLED": "false",
+            "LOG_LEVEL": "WARNING",
+        }
+    )
     for k in ("SHOPIFY_SHOP_DOMAIN", "SHOPIFY_ACCESS_TOKEN", "STRIPE_SECRET_KEY", "ANTHROPIC_API_KEY"):
         os.environ.pop(k, None)
     from supportpilot import db
@@ -84,8 +86,10 @@ def clean(database):
     """Fresh tenant data, fresh emulators (Stripe balances) and breakers for every test."""
     with psycopg.connect(database, autocommit=True) as c:
         c.execute("TRUNCATE audit_events, handoffs, refunds, pii_vault, messages, conversations")
-        c.execute("UPDATE tenants SET auto_refund_limit_cents = CASE slug WHEN 'acme' THEN 10000 ELSE 5000 END, "
-                  "max_refunds_per_conversation = 1")
+        c.execute(
+            "UPDATE tenants SET auto_refund_limit_cents = CASE slug WHEN 'acme' THEN 10000 ELSE 5000 END, "
+            "max_refunds_per_conversation = 1"
+        )
     from supportpilot.integrations.adapters import clear_integrations
 
     clear_integrations()
@@ -110,11 +114,21 @@ def signing_key():
 
 @pytest.fixture
 def make_token(signing_key):
-    def _make(username="sam", tenant="acme", roles=("supervisor",), aud="supportpilot-api", iss=ISSUER, exp_in=600):
+    def _make(
+        username="sam", tenant="acme", roles=("supervisor",), aud="supportpilot-api", iss=ISSUER, exp_in=600
+    ):
         now = int(time.time())
-        claims = {"iss": iss, "sub": str(uuid.uuid4()), "aud": aud, "iat": now, "exp": now + exp_in,
-                  "preferred_username": username, "name": username.title(), "email": f"{username}@{tenant}.test",
-                  "realm_access": {"roles": list(roles)}}
+        claims = {
+            "iss": iss,
+            "sub": str(uuid.uuid4()),
+            "aud": aud,
+            "iat": now,
+            "exp": now + exp_in,
+            "preferred_username": username,
+            "name": username.title(),
+            "email": f"{username}@{tenant}.test",
+            "realm_access": {"roles": list(roles)},
+        }
         if tenant:
             claims["tenant"] = tenant
         return jwt.encode(claims, signing_key, algorithm="RS256")

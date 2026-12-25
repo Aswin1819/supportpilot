@@ -26,8 +26,11 @@ def _db_url(user_var: str, password_var: str, default: str) -> str:
     from psycopg.conninfo import make_conninfo
 
     return make_conninfo(
-        host=os.environ["DB_HOST"], port=os.getenv("DB_PORT", "5432"), dbname=os.getenv("DB_NAME", "supportpilot"),
-        user=os.getenv(user_var, "supportpilot_app"), password=os.getenv(password_var, ""),
+        host=os.environ["DB_HOST"],
+        port=os.getenv("DB_PORT", "5432"),
+        dbname=os.getenv("DB_NAME", "supportpilot"),
+        user=os.getenv(user_var, "supportpilot_app"),
+        password=os.getenv(password_var, ""),
         sslmode=os.getenv("DB_SSLMODE", "require"),
         # verify-full needs the CA bundle; the image ships the RDS global bundle (see Dockerfile).
         **({"sslrootcert": os.environ["DB_SSLROOTCERT"]} if os.getenv("DB_SSLROOTCERT") else {}),
@@ -43,14 +46,24 @@ LOCAL_ENVIRONMENTS = frozenset({"local", "compose", "test", "ci"})
 class Settings:
     # Database. The app role is NOT a superuser and has no BYPASSRLS, so row-level security applies.
     database_url: str = field(
-        default_factory=lambda: os.getenv("DATABASE_URL") or _db_url(
-            "DB_USER", "DB_PASSWORD", "postgresql://supportpilot_app:supportpilot_app_dev@localhost:5504/supportpilot"
+        default_factory=lambda: (
+            os.getenv("DATABASE_URL")
+            or _db_url(
+                "DB_USER",
+                "DB_PASSWORD",
+                "postgresql://supportpilot_app:supportpilot_app_dev@localhost:5504/supportpilot",
+            )
         )
     )
     # Owner/admin connection, used only by migrations and seeding.
     database_admin_url: str = field(
-        default_factory=lambda: os.getenv("DATABASE_ADMIN_URL") or _db_url(
-            "DB_ADMIN_USER", "DB_ADMIN_PASSWORD", "postgresql://postgres:postgres@localhost:5504/supportpilot"
+        default_factory=lambda: (
+            os.getenv("DATABASE_ADMIN_URL")
+            or _db_url(
+                "DB_ADMIN_USER",
+                "DB_ADMIN_PASSWORD",
+                "postgresql://postgres:postgres@localhost:5504/supportpilot",
+            )
         )
     )
     app_db_password: str = field(default_factory=lambda: os.getenv("APP_DB_PASSWORD", "supportpilot_app_dev"))
@@ -61,14 +74,18 @@ class Settings:
     llm_provider: str = field(default_factory=lambda: os.getenv("LLM_PROVIDER", "claude_code"))
     claude_code_model: str = field(default_factory=lambda: os.getenv("CLAUDE_CODE_MODEL", "opus"))
     claude_code_max_calls: int | None = field(
-        default_factory=lambda: int(os.environ["CLAUDE_CODE_MAX_CALLS"]) if os.getenv("CLAUDE_CODE_MAX_CALLS") else None
+        default_factory=lambda: (
+            int(os.environ["CLAUDE_CODE_MAX_CALLS"]) if os.getenv("CLAUDE_CODE_MAX_CALLS") else None
+        )
     )
     anthropic_api_key: str | None = field(default_factory=lambda: os.getenv("ANTHROPIC_API_KEY") or None)
     anthropic_model: str = field(default_factory=lambda: os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-6"))
 
     # Integrations. Without credentials we talk to local HTTP-level emulators (same adapter code path).
     shopify_shop_domain: str | None = field(default_factory=lambda: os.getenv("SHOPIFY_SHOP_DOMAIN") or None)
-    shopify_access_token: str | None = field(default_factory=lambda: os.getenv("SHOPIFY_ACCESS_TOKEN") or None)
+    shopify_access_token: str | None = field(
+        default_factory=lambda: os.getenv("SHOPIFY_ACCESS_TOKEN") or None
+    )
     shopify_api_version: str = field(default_factory=lambda: os.getenv("SHOPIFY_API_VERSION", "2025-01"))
     stripe_secret_key: str | None = field(default_factory=lambda: os.getenv("STRIPE_SECRET_KEY") or None)
 
@@ -83,8 +100,11 @@ class Settings:
 
     # Auth (OIDC). Same issuer URL shape for Keycloak and the bundled dev IdP.
     oidc_issuer: str = field(
-        default_factory=lambda: os.getenv("OIDC_ISSUER") or os.getenv("OIDC_ISSUER_URL")
-        or "http://localhost:8304/realms/supportpilot"
+        default_factory=lambda: (
+            os.getenv("OIDC_ISSUER")
+            or os.getenv("OIDC_ISSUER_URL")
+            or "http://localhost:8304/realms/supportpilot"
+        )
     )
     # When the API runs in a container, the issuer's public URL (in tokens) differs from the
     # URL the API can reach. OIDC_JWKS_URL lets us fetch keys from the internal address.
@@ -109,13 +129,19 @@ class Settings:
     # Show tool calls and guardrail hits to the customer widget (a demo feature). Off by
     # default outside local environments.
     expose_agent_trace: bool = field(
-        default_factory=lambda: os.getenv(
-            "EXPOSE_AGENT_TRACE", "true" if os.getenv("ENVIRONMENT", "local") in LOCAL_ENVIRONMENTS else "false"
-        ).lower() == "true"
+        default_factory=lambda: (
+            os.getenv(
+                "EXPOSE_AGENT_TRACE",
+                "true" if os.getenv("ENVIRONMENT", "local") in LOCAL_ENVIRONMENTS else "false",
+            ).lower()
+            == "true"
+        )
     )
 
     # Agent guardrails
-    max_tool_calls_per_turn: int = field(default_factory=lambda: int(os.getenv("MAX_TOOL_CALLS_PER_TURN", "6")))
+    max_tool_calls_per_turn: int = field(
+        default_factory=lambda: int(os.getenv("MAX_TOOL_CALLS_PER_TURN", "6"))
+    )
 
     # MCP server
     mcp_tenant: str = field(default_factory=lambda: os.getenv("MCP_TENANT", "acme"))
@@ -135,7 +161,9 @@ class Settings:
         if mcp and not self.mcp_bearer_token:
             problems.append("MCP_BEARER_TOKEN is not set, so the MCP server would accept anyone")
         if problems:
-            raise RuntimeError(f"Refusing to start in environment {self.environment!r}: " + "; ".join(problems))
+            raise RuntimeError(
+                f"Refusing to start in environment {self.environment!r}: " + "; ".join(problems)
+            )
 
     @property
     def use_real_shopify(self) -> bool:

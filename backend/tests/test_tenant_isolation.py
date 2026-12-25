@@ -17,11 +17,13 @@ def _new_conv(tenant):
 
 def test_app_role_cannot_bypass_rls(admin_conn):
     row = admin_conn.execute(
-        "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'supportpilot_app'").fetchone()
+        "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'supportpilot_app'"
+    ).fetchone()
     assert row == (False, False)
     forced = admin_conn.execute(
         "SELECT relname FROM pg_class WHERE relforcerowsecurity AND relname IN "
-        "('conversations','messages','pii_vault','refunds','handoffs','audit_events')").fetchall()
+        "('conversations','messages','pii_vault','refunds','handoffs','audit_events')"
+    ).fetchall()
     assert len(forced) == 6
 
 

@@ -12,8 +12,8 @@ from typing import Protocol
 
 @dataclass
 class LLMResponse:
-    content: list[dict]          # [{"type": "text", "text": ...}, {"type": "tool_use", "id", "name", "input"}, ...]
-    stop_reason: str             # end_turn | tool_use | max_tokens | refusal
+    content: list[dict]  # [{"type": "text", "text": ...}, {"type": "tool_use", "id", "name", "input"}, ...]
+    stop_reason: str  # end_turn | tool_use | max_tokens | refusal
     usage: dict = field(default_factory=dict)
     provider: str = "fake"
 

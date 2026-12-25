@@ -1,6 +1,6 @@
 """Apply migrations and seed tenants. Runs as the owner/admin role, never as the app role.
 
-    python -m supportpilot.migrate            # migrate + seed
+python -m supportpilot.migrate            # migrate + seed
 """
 
 from __future__ import annotations
@@ -32,9 +32,9 @@ def ensure_app_role(conn: psycopg.Connection, password: str) -> None:
     stmt = "ALTER ROLE" if exists else "CREATE ROLE"
     # NOSUPERUSER + NOBYPASSRLS is the whole point: RLS must apply to this role.
     conn.execute(
-        sql.SQL(stmt + " supportpilot_app WITH LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD {}").format(
-            sql.Literal(password)
-        )
+        sql.SQL(
+            stmt + " supportpilot_app WITH LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD {}"
+        ).format(sql.Literal(password))
     )
 
 

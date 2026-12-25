@@ -116,9 +116,7 @@ class ResilientClient:
 
     def request(self, method: str, url: str, **kwargs) -> httpx.Response:
         headers = kwargs.get("headers") or {}
-        idempotent = method.upper() in {"GET", "HEAD"} or any(
-            k.lower() == "idempotency-key" for k in headers
-        )
+        idempotent = method.upper() in {"GET", "HEAD"} or any(k.lower() == "idempotency-key" for k in headers)
         attempts = self.policy.max_attempts if idempotent else 1
         self.breaker.before_call()
         last_exc: Exception | None = None
@@ -128,7 +126,9 @@ class ResilientClient:
                 start = time.perf_counter()
                 try:
                     resp = self.client.request(method, url, **kwargs)
-                    HTTP_UPSTREAM.labels(self.service, str(resp.status_code)).observe(time.perf_counter() - start)
+                    HTTP_UPSTREAM.labels(self.service, str(resp.status_code)).observe(
+                        time.perf_counter() - start
+                    )
                 except httpx.TransportError as e:
                     HTTP_UPSTREAM.labels(self.service, "transport_error").observe(time.perf_counter() - start)
                     last_exc, resp = e, None
@@ -143,13 +143,24 @@ class ResilientClient:
                 if attempt + 1 < attempts:
                     delay = self._backoff(attempt, resp)
                     UPSTREAM_RETRIES.labels(self.service, reason).inc()
-                    log.info("upstream_retry", service=self.service, attempt=attempt + 1, reason=reason, delay_s=round(delay, 3))
+                    log.info(
+                        "upstream_retry",
+                        service=self.service,
+                        attempt=attempt + 1,
+                        reason=reason,
+                        delay_s=round(delay, 3),
+                    )
                     self.sleep(delay)
             span.set_attribute("retry.count", attempts - 1)
             self.breaker.record_failure()
             if resp is not None:
                 body = _safe_json(resp)
-                raise UpstreamError(self.service, f"HTTP {resp.status_code} after {attempts} attempt(s)", resp.status_code, body)
+                raise UpstreamError(
+                    self.service,
+                    f"HTTP {resp.status_code} after {attempts} attempt(s)",
+                    resp.status_code,
+                    body,
+                )
             raise UpstreamError(self.service, f"transport error after {attempts} attempt(s): {last_exc}")
 
 

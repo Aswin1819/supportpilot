@@ -24,7 +24,9 @@ _state: dict = {}
 def call_api(prompt: str, options: dict, context: dict) -> dict:
     if "admin" not in _state:
         _state["admin"] = run_evals.setup_db()
-        _state["cases"] = {c["id"]: c for c in yaml.safe_load((ROOT / "dataset.yaml").read_text("utf-8"))["cases"]}
+        _state["cases"] = {
+            c["id"]: c for c in yaml.safe_load((ROOT / "dataset.yaml").read_text("utf-8"))["cases"]
+        }
         import os
 
         if os.getenv("ANTHROPIC_API_KEY") and os.getenv("LLM_PROVIDER", "auto") != "fake":
