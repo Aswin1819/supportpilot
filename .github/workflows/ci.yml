@@ -61,8 +61,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run format:check
+      - run: npm run build # also generates next-env.d.ts, which typecheck needs
       - run: npm run typecheck
-      - run: npm run build
 
   terraform:
     runs-on: ubuntu-latest

@@ -130,9 +130,9 @@ class Settings:
     # default outside local environments.
     expose_agent_trace: bool = field(
         default_factory=lambda: (
-            os.getenv(
-                "EXPOSE_AGENT_TRACE",
-                "true" if os.getenv("ENVIRONMENT", "local") in LOCAL_ENVIRONMENTS else "false",
+            (
+                os.getenv("EXPOSE_AGENT_TRACE")  # empty counts as unset
+                or ("true" if os.getenv("ENVIRONMENT", "local") in LOCAL_ENVIRONMENTS else "false")
             ).lower()
             == "true"
         )

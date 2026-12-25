@@ -1,11 +1,41 @@
+# Secrets and local config
+.env
+.env.*
+!.env.example
+
+# Python
 .venv/
-.data/
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
 .pytest_cache/
 .ruff_cache/
-*.egg-info/
-.env
-web/node_modules/
-web/.next/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# Terraform (also see infra/terraform/.gitignore)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+
+# Local data, caches and run output
+.data/
+.cache/
 evals/.runs/
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

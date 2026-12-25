@@ -1,6 +1,6 @@
 {
   "name": "supportpilot-guide-tools",
   "private": true,
-  "description": "Pinned Mermaid used by docs/guide/build_guide.py. Install anywhere: npm install --prefix <dir> (default dir: D:/fde-cache/supportpilot/guide-tools)",
+  "description": "Pinned Mermaid used by docs/guide/build_guide.py. Install anywhere: npm install --prefix <dir> (default dir: .cache/guide-tools)",
   "dependencies": { "mermaid": "11.4.1" }
 }

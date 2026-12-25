@@ -112,7 +112,8 @@ def main() -> None:
     if cmd == "pg":
         return
     py = sys.executable
-    env = {**os.environ, "PYTHONUNBUFFERED": "1"}
+    # Same demo token as .env.example and scripts/mcp_smoke.py, so local MCP also needs a bearer token.
+    env = {"MCP_BEARER_TOKEN": "dev-mcp-token", **os.environ, "PYTHONUNBUFFERED": "1"}
     procs = {
         "devidp": [py, "-m", "uvicorn", "devidp.app:app", "--host", "127.0.0.1", "--port", "8304"],
         "api": [py, "-m", "uvicorn", "supportpilot.api:app", "--host", "127.0.0.1", "--port", "8104"],

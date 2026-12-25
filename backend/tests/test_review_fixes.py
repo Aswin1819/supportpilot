@@ -120,3 +120,11 @@ def test_confirmation_detection(text, expected):
     from supportpilot.agent.guardrails import is_affirmative
 
     assert is_affirmative(text) is expected
+
+
+def test_empty_expose_agent_trace_means_default(monkeypatch):
+    monkeypatch.setenv("EXPOSE_AGENT_TRACE", "")
+    monkeypatch.setenv("ENVIRONMENT", "local")
+    assert Settings().expose_agent_trace is True
+    monkeypatch.setenv("ENVIRONMENT", "staging")
+    assert Settings().expose_agent_trace is False
