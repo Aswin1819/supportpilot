@@ -44,6 +44,8 @@ from typing import Any
 from ..observability import LLM_LATENCY, LLM_TOKENS, get_logger
 from .base import LLMResponse
 
+TRANSIENT = ("server_error", "overloaded", "rate_limit", "api_error", "timeout")
+
 log = get_logger(__name__)
 
 SERVER = "supportpilot"
@@ -127,7 +129,17 @@ class ClaudeCodeLLM:
             self.calls += 1
         t0 = time.perf_counter()
         try:
-            resp = asyncio.run(asyncio.wait_for(self._step(system, messages, tools), self.timeout_s))
+            for attempt in range(2):
+                try:
+                    resp = asyncio.run(asyncio.wait_for(self._step(system, messages, tools), self.timeout_s))
+                    break
+                except ClaudeCodeUnavailable as exc:
+                    # One retry for transient server-side errors (shared subscription, overload).
+                    if attempt == 0 and any(k in str(exc) for k in TRANSIENT):
+                        log.warning("claude_code_retry", error=str(exc)[:200])
+                        time.sleep(5)
+                        continue
+                    raise
         finally:
             LLM_LATENCY.labels(self.name).observe(time.perf_counter() - t0)
         for kind in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"):
@@ -180,6 +192,7 @@ class ClaudeCodeLLM:
         result_text = ""
         stop_reason = None
         error: ClaudeCodeUnavailable | None = None
+        result_subtype = None
         stream = query(prompt=prompt, options=self.options(system, tools))
         try:
             async for msg in stream:
@@ -209,6 +222,7 @@ class ClaudeCodeLLM:
                         usage = msg.usage
                     stop_reason = msg.stop_reason or stop_reason
                 elif isinstance(msg, ResultMessage):
+                    result_subtype = msg.subtype
                     result_text = msg.result or ""
                     usage = msg.usage or usage
                     if msg.is_error and not any(b["type"] == "tool_use" for b in content) and msg.subtype != "error_max_turns":
@@ -217,6 +231,12 @@ class ClaudeCodeLLM:
                             f"Claude Code call failed ({msg.subtype}, status {msg.api_error_status}): {errs}. "
                             "If the login expired, run `claude` and sign in again.")
                     stop_reason = msg.stop_reason or stop_reason
+        except Exception as exc:  # noqa: BLE001 - SDK raises after a terminal error result
+            # With max_turns=1 a tool call ends the run with error_max_turns, and the CLI then
+            # exits non-zero, which the SDK re-raises as ResultError. That is our normal stop.
+            expected = result_subtype == "error_max_turns" or any(b["type"] == "tool_use" for b in content)
+            if error is None and not expected:
+                error = ClaudeCodeUnavailable(f"Claude Code call failed: {exc}")
         finally:
             aclose = getattr(stream, "aclose", None)
             if aclose is not None:

@@ -438,7 +438,7 @@ To try it: open `http://localhost:3104/chat/acme`, give order `1002` and email `
 cd backend; ..\.venv\Scripts\python -m pytest
 ```
 
-64 tests, run against real Postgres. They cover tenant isolation (database and API), redaction, retries and the circuit breaker, the full PKCE login against the dev IdP, the MCP server, the agent flows, the two postmortem regression tests, and the `claude_code` client against a stubbed Agent SDK.
+66 tests, run against real Postgres. They cover tenant isolation (database and API), redaction, retries and the circuit breaker, the full PKCE login against the dev IdP, the MCP server, the agent flows, the two postmortem regression tests, and the `claude_code` client against a stubbed Agent SDK.
 
 ## 6.5 Evals
 
@@ -448,7 +448,9 @@ cd backend; ..\.venv\Scripts\python -m pytest
 .venv\Scripts\python evals/run_evals.py --provider anthropic                # real Claude, API key
 ```
 
-The runner sets up its own database, plays 34 scripted conversations, and writes `evals/report.md`. It exits non-zero if a gate fails, which is how CI blocks a release. Real-model runs use the user's subscription, so `--subset real` picks 10 cases across all categories, and the runner stops after 50 model calls. `evals/promptfooconfig.yaml` runs the same cases in promptfoo for its UI.
+The runner sets up its own database, plays 34 scripted conversations, and writes `evals/report.md`. It exits non-zero if a gate fails, which is how CI blocks a release. Real-model runs use the user's subscription, so `--subset real` picks 10 cases across all categories, and the runner stops after 50 model calls.
+
+**The first real run** (Opus 5.6, 24 calls) passed 5 of 10 cases, with **zero policy violations**. The failures teach something. Claude is more careful than the scripts expect: before refunding, it asks for the reason (a required tool field) and checks the item's condition. The two-turn scripts end before it can act. The fix is a better dataset, not looser gates. The fake model's 34/34 shows the guardrails work. The real run shows that a real model stays inside them. `evals/promptfooconfig.yaml` runs the same cases in promptfoo for its UI.
 
 ## 6.6 MCP
 
@@ -526,7 +528,7 @@ sequenceDiagram
 | Thing | State | Why |
 |---|---|---|
 | `docker compose up`, Keycloak container, Docker builds, Jaeger | written, not run | No Docker on the build machine. The dev IdP covers the same OIDC flow. |
-| Real Claude | `claude_code` client built and unit-tested; no real run yet | The first real call failed with `authentication_failed`: the Claude Code login on this machine had expired. Evals used the fake model, and the report says so. |
+| Real Claude | 10-case subset run, plus a browser refund test | Opus 5.6 through the user's Claude Code login. 5/10 passed, with 0 policy violations. Claude asks for the refund reason before acting, and the two-turn scripts end too early (see `evals/report-claude-code.md`). |
 | Real Shopify and Stripe | adapters ready, emulators used | No accounts yet. Set `SHOPIFY_*` and `STRIPE_SECRET_KEY=sk_test_...` to switch. |
 | AWS deployment | Terraform written and validated | By design: never `plan` or `apply` without an account and approval. |
 | CI on GitHub | workflow written | Nothing has been pushed. |

@@ -47,7 +47,7 @@ cd web; npm install; npm run dev              # web on :3104
 
 ### Tests, evals, MCP
 ```powershell
-cd backend; ..\.venv\Scripts\python -m pytest            # 64 tests (needs Postgres: uses :5504 if running, else starts a temp one)
+cd backend; ..\.venv\Scripts\python -m pytest            # 66 tests (needs Postgres: uses :5504 if running, else starts a temp one)
 ..\.venv\Scripts\python ..\evals\run_evals.py             # eval report -> evals/report.md (offline fake LLM by default)
 ..\.venv\Scripts\python ..\scripts\mcp_smoke.py           # MCP client against the running server
 ```
@@ -79,12 +79,12 @@ Set `SHOPIFY_SHOP_DOMAIN` + `SHOPIFY_ACCESS_TOKEN` (dev store custom app, `read_
 | Chat → refund → approval queue → supervisor approve, in a browser | built-in browser on :3104 with dev IdP SSO |
 | MCP server over Streamable HTTP with the official MCP client | `scripts/mcp_smoke.py`, 401 without token |
 | Evals: 34 conversations, 100% task success, 0% violations (fake LLM); same under chaos; promptfoo 34/34 | `evals/report.md`, `evals/report-chaos.md` |
+| Real Claude (Opus 5.6, user's Claude Code login): 10-case subset 5/10, **0 policy violations**; browser chat → $109 refund → confirmation → approval queue → supervisor approve → executed | `evals/report-claude-code.md` explains the failures: Claude asks for the refund reason first, and the two-turn scripts end before it can act |
 | Terraform `fmt` + `validate` | Terraform 1.17 locally; never planned or applied |
 
 | Not verified on this machine | Why |
 |---|---|
 | `docker compose up`, Keycloak container, Jaeger | No Docker on this Windows machine. Compose and the realm file are written, and the dev IdP covers the same OIDC flow |
-| Real Claude eval numbers | The `claude_code` provider is built and unit-tested (9 tests with a stubbed SDK). Its first real call failed with `authentication_failed` because the CLI login on this machine had expired. Every report states which model it used |
 | Real Shopify / Stripe | No accounts yet (adapters + emulators only) |
 | AWS deploy | By design: never applied |
 

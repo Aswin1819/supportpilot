@@ -55,6 +55,8 @@ class StubQuery:
 
         async def gen():
             for m in msgs:
+                if isinstance(m, BaseException):
+                    raise m  # the real SDK raises after a terminal error result
                 yield m
         return gen()
 
@@ -180,3 +182,29 @@ def test_guardrails_still_apply_with_claude_code(chat):
         rows = conn.execute("SELECT * FROM refunds").fetchall()
     assert len(rows) == 1 and rows[0]["requires_approval"] and rows[0]["status"] == "pending"
     assert get_integrations("acme").stripe_emulator.refund_create_calls == 0
+
+
+def test_tool_step_survives_sdk_result_error_after_max_turns():
+    """Real SDK behaviour: a tool call ends the 1-turn run with error_max_turns, then ResultError."""
+    from claude_agent_sdk import ResultError
+
+    q = StubQuery([_init(),
+                   _assistant(ToolUseBlock(id="toolu_1", name=PREFIX + "lookup_order",
+                                           input={"order_number": "#1001", "email": "a@b.c"}), stop="tool_use"),
+                   _result(subtype="error_max_turns", is_error=True),
+                   ResultError("Claude Code returned an error result: Reached maximum number of turns (1)",
+                               data={}, exit_code=1)])
+    resp = ClaudeCodeLLM(query_fn=q).create(system="S", messages=[{"role": "user", "content": "x"}], tools=TOOL_DEFS)
+    assert resp.stop_reason == "tool_use" and resp.content[0]["name"] == "lookup_order"
+
+
+def test_transient_server_error_is_retried_once(monkeypatch):
+    monkeypatch.setattr("supportpilot.llm.claude_code_client.time.sleep", lambda s: None)
+    bad = [_init(), AssistantMessage(content=[], model="m", error="server_error")]
+    q = StubQuery(bad, [_init(), _assistant(TextBlock("ok")), _result("ok")])
+    llm = ClaudeCodeLLM(query_fn=q)
+    resp = llm.create(system="S", messages=[{"role": "user", "content": "x"}], tools=TOOL_DEFS)
+    assert resp.content[0]["text"] == "ok" and len(q.calls) == 2
+    q2 = StubQuery(bad, bad)
+    with pytest.raises(ClaudeCodeUnavailable):
+        ClaudeCodeLLM(query_fn=q2).create(system="S", messages=[{"role": "user", "content": "x"}], tools=TOOL_DEFS)

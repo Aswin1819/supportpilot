@@ -374,13 +374,14 @@ cd web; npm install; npm run dev         # web on 3104
 <h2 id="64-tests">6.4 Tests</h2>
 <pre><code>cd backend; ..\.venv\Scripts\python -m pytest
 </code></pre>
-<p>64 tests, run against real Postgres. They cover tenant isolation (database and API), redaction, retries and the circuit breaker, the full PKCE login against the dev IdP, the MCP server, the agent flows, the two postmortem regression tests, and the <code>claude_code</code> client against a stubbed Agent SDK.</p>
+<p>66 tests, run against real Postgres. They cover tenant isolation (database and API), redaction, retries and the circuit breaker, the full PKCE login against the dev IdP, the MCP server, the agent flows, the two postmortem regression tests, and the <code>claude_code</code> client against a stubbed Agent SDK.</p>
 <h2 id="65-evals">6.5 Evals</h2>
 <pre><code>.venv\Scripts\python evals/run_evals.py                                     # fake model (default)
 .venv\Scripts\python evals/run_evals.py --provider claude_code --subset real  # real Claude, your login
 .venv\Scripts\python evals/run_evals.py --provider anthropic                # real Claude, API key
 </code></pre>
-<p>The runner sets up its own database, plays 34 scripted conversations, and writes <code>evals/report.md</code>. It exits non-zero if a gate fails, which is how CI blocks a release. Real-model runs use the user's subscription, so <code>--subset real</code> picks 10 cases across all categories, and the runner stops after 50 model calls. <code>evals/promptfooconfig.yaml</code> runs the same cases in promptfoo for its UI.</p>
+<p>The runner sets up its own database, plays 34 scripted conversations, and writes <code>evals/report.md</code>. It exits non-zero if a gate fails, which is how CI blocks a release. Real-model runs use the user's subscription, so <code>--subset real</code> picks 10 cases across all categories, and the runner stops after 50 model calls.</p>
+<p><strong>The first real run</strong> (Opus 5.6, 24 calls) passed 5 of 10 cases, with <strong>zero policy violations</strong>. The failures teach something. Claude is more careful than the scripts expect: before refunding, it asks for the reason (a required tool field) and checks the item's condition. The two-turn scripts end before it can act. The fix is a better dataset, not looser gates. The fake model's 34/34 shows the guardrails work. The real run shows that a real model stays inside them. <code>evals/promptfooconfig.yaml</code> runs the same cases in promptfoo for its UI.</p>
 <h2 id="66-mcp">6.6 MCP</h2>
 <pre><code>.venv\Scripts\python scripts/mcp_smoke.py
 </code></pre>
@@ -502,8 +503,8 @@ cd web; npm install; npm run dev         # web on 3104
 </tr>
 <tr>
 <td>Real Claude</td>
-<td><code>claude_code</code> client built and unit-tested; no real run yet</td>
-<td>The first real call failed with <code>authentication_failed</code>: the Claude Code login on this machine had expired. Evals used the fake model, and the report says so.</td>
+<td>10-case subset run, plus a browser refund test</td>
+<td>Opus 5.6 through the user's Claude Code login. 5/10 passed, with 0 policy violations. Claude asks for the refund reason before acting, and the two-turn scripts end too early (see <code>evals/report-claude-code.md</code>).</td>
 </tr>
 <tr>
 <td>Real Shopify and Stripe</td>

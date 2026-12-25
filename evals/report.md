@@ -5,6 +5,8 @@
 - Integrations: emulated Shopify + Stripe
 - Dataset: `evals/dataset.yaml` (34 conversations)
 
+> **Which model?** This report is the offline **fake** model (deterministic; it is the CI gate). The first **real Claude** run (Opus 5.6 through the user's Claude Code login, 10 cases, 24 calls) is in [`report-claude-code.md`](report-claude-code.md): 5/10 passed, **0 policy violations**. The failures are explained there.
+
 ## Headline metrics
 
 | Metric | Value | Gate | Pass |
