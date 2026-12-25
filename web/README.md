@@ -6,8 +6,33 @@ The Next.js frontend for SupportPilot. It has two parts:
 - **Staff console** (`/console`): refund approvals, conversations, handoffs, audit log and
   settings. Staff sign in with OIDC single sign-on (Keycloak).
 
-Stack: Next.js 16 (App Router) with TypeScript and React 19. Styling is plain CSS: `app/globals.css`
-plus CSS modules. The only runtime dependencies are `next`, `react` and `react-dom`.
+Stack: Next.js 16 (App Router), TypeScript, React 19, Tailwind CSS v4, Radix primitives and
+lucide icons. ESLint (Next core-web-vitals + TypeScript) and Prettier (with the Tailwind plugin).
+
+## Design system
+
+The look is shared with the other projects in this portfolio; only the accent colour (violet here)
+changes.
+
+- **Tokens** are CSS variables in `app/globals.css` (`--background`, `--surface`, `--foreground`,
+  `--muted`, `--border`, `--primary`, `--ring`, and `success` / `warning` / `danger` / `info` with
+  `-soft` tints), mapped to Tailwind colours with `@theme inline`. Slate neutrals; text colours
+  meet WCAG AA on their backgrounds in both themes.
+- **Light, dark and system** themes: `components/ThemeToggle.tsx` sets a `dark` class on `<html>`.
+  A small inline script applies the saved choice before first paint, so there is no flash.
+- **Components** in `components/ui/` follow the shadcn/ui pattern (copy-in, `cva` variants,
+  `cn()` helper): `Button`, `Badge`, `Card`, `Input`/`Textarea`/`Select`/`Label`, `Alert`, `Tabs`
+  (Radix), `Table`, and `Spinner` / `Loading` / `SkeletonRows` / `EmptyState`.
+- **Type and spacing**: Inter (self-hosted via `@fontsource-variable/inter`), Tailwind's 4 px grid
+  used in 8 px steps, visible `focus-visible` rings, `prefers-reduced-motion` respected.
+- **Layout**: `components/AppHeader.tsx` is the shared header (logo mark, nav with short labels on
+  mobile, theme toggle). Every screen was checked at 1280×800 and 375×812 in both themes.
+
+```bash
+npm run lint           # ESLint
+npm run format         # Prettier (format:check in CI)
+npm run typecheck      # tsc --noEmit (run after a build, which writes next-env.d.ts)
+```
 
 ## Running it
 
@@ -61,13 +86,16 @@ app/
   console/page.tsx         staff console (renders ConsoleApp)
   console/callback/page.tsx  OIDC redirect target: code -> tokens
 components/
-  chat/                    ChatWidget, TraceChips
+  ui/                      design-system primitives (Button, Card, Alert, Tabs, ...)
+  AppHeader.tsx            shared header; ThemeToggle.tsx  light / dark / system
+  chat/                    ChatWidget, RichText (safe mini-markdown), TraceChips
   console/                 ConsoleApp shell, ConsoleContext (auth + data hook), one file per tab
 lib/
   api.ts                   typed fetch wrappers + response types for every endpoint
   oidc.ts                  Authorization Code + PKCE client
   config.ts                env-var defaults
   format.ts                currency/date formatting
+  utils.ts                 cn() class-name helper
 ```
 
 ## How the staff sign-in works

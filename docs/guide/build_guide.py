@@ -14,7 +14,7 @@ Requirements:
   Google Chrome or Microsoft Edge installed (used through Playwright, nothing downloaded)
 
 Run:
-  .venv\\Scripts\\python docs/guide/build_guide.py [--tools-dir D:/fde-cache/supportpilot/guide-tools]
+  .venv\\Scripts\\python docs/guide/build_guide.py [--tools-dir <dir>]   (default: .cache/guide-tools, gitignored)
   Env: GUIDE_TOOLS_DIR (same as --tools-dir), GUIDE_BROWSER_CHANNEL (chrome | msedge).
 """
 
@@ -36,7 +36,7 @@ SRC = HERE / "supportpilot-guide.md"
 OUT_HTML = HERE / "supportpilot-guide.html"
 OUT_PDF = HERE / "supportpilot-guide.pdf"
 DIAGRAMS = HERE / "diagrams"
-DEFAULT_TOOLS = "D:/fde-cache/supportpilot/guide-tools"
+DEFAULT_TOOLS = str(HERE.parents[1] / ".cache" / "guide-tools")  # repo-local, gitignored
 
 MERMAID_BLOCK = re.compile(r'^```mermaid[ \t]+([\w-]+)[ \t]+"([^"]*)"[ \t]*\n(.*?)^```[ \t]*$', re.M | re.S)
 FRONT_MATTER = re.compile(r"\A---\n(.*?)\n---\n", re.S)
@@ -93,6 +93,7 @@ th { background: #eef3fb; }
 strong { color: #0f1d30; }
 figure { margin: 10pt 0 14pt; break-inside: avoid; text-align: center; }
 figure svg { max-width: 100%; height: auto; max-height: 150mm; }
+figure img { max-width: 100%; max-height: 110mm; border: 1px solid #d5dbe5; border-radius: 6px; }
 figcaption { font-size: 9pt; color: #4a5a70; margin-top: 5pt; font-style: italic; }
 .cover { height: 250mm; display: flex; flex-direction: column; justify-content: center; }
 .cover h1 { font-size: 34pt; border: 0; break-before: auto; margin-bottom: 6pt; }

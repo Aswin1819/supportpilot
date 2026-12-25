@@ -198,7 +198,7 @@ flowchart TD
   c5 --> c6["6 · Not more than the refundable balance"]
   c6 --> c7{"7 · Customer confirmed<br/>in a new message?<br/>(MCP: confirm=true)"}
   c7 -- no --> ask["Ask the customer to confirm<br/>remember the pending refund"]
-  c7 -- yes --> c8{"8 · Above the tenant's<br/>auto-refund limit?"}
+  c7 -- yes --> c8{"8 · Auto-refunded on this order<br/>plus this amount above<br/>the tenant's limit?"}
   c8 -- yes --> q["Save as pending<br/>→ approval queue"]
   c8 -- no --> pay["Refund through Stripe<br/>with an idempotency key"]
   classDef good fill:#eaf6ec,stroke:#3c8a4b;
@@ -206,6 +206,16 @@ flowchart TD
   class pay,q good;
   class ask wait;
 ```
+
+### Gaps a code review closed
+
+A fresh reviewer read the code before publication and found ways around the rules that every test had missed. Each fix has a regression test in `backend/tests/test_review_fixes.py`:
+
+- **Splitting a refund.** Two $90 refunds in two conversations each passed the $100 check. Check 8 now adds up everything already auto-refunded on the order.
+- **Two requests at once.** Two conversations could both pass the balance check before either saved its refund. The balance check and the insert now run under a per-order database lock.
+- **Reusing an old request.** The idempotency key was built from the order and amount, so a new request could pick up an old rejected row. Each confirmed request now gets its own id, and only a fresh `pending` row can be paid.
+- **Losing a paid refund.** If the model failed *after* a refund had run, the whole turn rolled back, but Stripe had already paid. Now the turn commits what the tools did and the customer gets a short fallback reply.
+- **Deployment gaps.** Outside local environments the API refuses to start with the public development PII key, and the MCP server refuses to start without a bearer token. The tool trace is hidden from customers by default.
 
 ## 4.2 The model client
 
@@ -243,7 +253,7 @@ The important design choice: **the MCP server uses the same tool executor.** It 
 
 Two things differ:
 
-- **Confirmation.** MCP hosts show each tool call to their human before running it. So `issue_refund` takes an explicit `confirm=true` argument instead of a chat "yes".
+- **Confirmation.** MCP hosts show each tool call to their human before running it. So `issue_refund` takes an explicit `confirm=true` argument instead of a chat "yes". Without it, the call runs every check (order and email, window, balance) and returns a preview; nothing is created.
 - **Tenant.** One MCP deployment serves one tenant (`MCP_TENANT`). Results are PII-tokenized, because the host may pass them to its own model.
 
 Auth is a static bearer token for the demo. A request without it gets `401`. In production this would be OAuth 2.1 against the same IdP.
@@ -376,6 +386,20 @@ The main choices:
 
 Estimated staging cost: about $185–240 per month (see `infra/terraform/README.md`).
 
+## 4.8 The web app
+
+**Folder:** `web/` (Next.js 16, React 19, Tailwind CSS v4, Radix).
+
+Two screens matter. The **customer chat** shows the store, suggested questions, the agent's tool calls as small chips, and a confirmation bar when a refund needs a yes. The **support console** is for staff: refund approvals, conversations, handoffs, the audit log and store settings, each limited by role.
+
+The design system is shared with the author's other portfolio projects: CSS-variable tokens with slate neutrals and a violet accent, green / amber / red / blue for success / warning / danger / info, the Inter font, light and dark themes, visible focus rings and responsive layouts. Every screen was checked at desktop and mobile widths in both themes.
+
+<figure><img src="../images/chat-handoff-light.png" alt="Customer chat with a handoff"><figcaption>Screenshot 1. Real Claude checks the order and the warranty policy, notices an earlier partial refund, and hands the case to a person instead of refunding.</figcaption></figure>
+
+<figure><img src="../images/console-approvals-light.png" alt="Approval queue"><figcaption>Screenshot 2. A $250 refund above Acme's $100 limit waits for a supervisor. The reason was written by Claude.</figcaption></figure>
+
+<figure><img src="../images/console-audit-dark.png" alt="Audit log in dark mode"><figcaption>Screenshot 3. The audit log in dark mode: the agent's tool calls, the supervisor's approval, then the Stripe refund.</figcaption></figure>
+
 # 5. Key decisions and tradeoffs
 
 These come from `docs/DECISIONS.md`, where each one has a scored table. In short:
@@ -438,7 +462,9 @@ To try it: open `http://localhost:3104/chat/acme`, give order `1002` and email `
 cd backend; ..\.venv\Scripts\python -m pytest
 ```
 
-66 tests, run against real Postgres. They cover tenant isolation (database and API), redaction, retries and the circuit breaker, the full PKCE login against the dev IdP, the MCP server, the agent flows, the two postmortem regression tests, and the `claude_code` client against a stubbed Agent SDK.
+83 tests, run against real Postgres. They cover tenant isolation (database and API), redaction, retries and the circuit breaker, the full PKCE login against the dev IdP, the MCP server, the agent flows, the two postmortem regression tests, the code-review regressions, and the `claude_code` client against a stubbed Agent SDK.
+
+Lint and format: `ruff check .` and `ruff format --check .` for Python, `npm run lint` and `npm run format:check` for the web app, and `terraform fmt -check`. CI runs the same commands.
 
 ## 6.5 Evals
 
