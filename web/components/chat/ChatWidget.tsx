@@ -153,10 +153,12 @@ export default function ChatWidget({ tenant }: { tenant: string }) {
 
   // Enter sends, Shift+Enter inserts a newline.
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      send(input);
-    }
+    // Enter sends; Shift+Enter (or any modifier) adds a new line. While an IME is composing
+    // (Japanese, Chinese, Korean), Enter confirms the text instead, so it must not send.
+    if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    if (e.nativeEvent.isComposing || e.keyCode === 229 || e.repeat) return;
+    send(input);
   }
 
   const ready = !!config && !initError;
@@ -193,7 +195,7 @@ export default function ChatWidget({ tenant }: { tenant: string }) {
                     initError
                       ? "bg-danger"
                       : status === "escalated"
-                        ? "bg-amber-500"
+                        ? "bg-warning-solid"
                         : ready
                           ? "bg-success"
                           : "bg-input",

@@ -17,6 +17,27 @@ import SectionHeader from "./SectionHeader";
 
 const FORBIDDEN = "You need the admin role to change store settings.";
 
+type Field = "limit" | "currency" | "max";
+const FIELD_IDS: Record<Field, string> = {
+  limit: "settings-limit",
+  currency: "settings-currency",
+  max: "settings-max",
+};
+
+function FieldError({ id, text }: { id: string; text?: string }) {
+  if (!text) return null;
+  return (
+    <p id={id} className="text-sm font-medium text-danger">
+      {text}
+    </p>
+  );
+}
+
+/** aria-describedby that names the help text and, when present, the error. */
+function describedBy(...ids: (string | false | undefined)[]) {
+  return ids.filter(Boolean).join(" ") || undefined;
+}
+
 export default function SettingsTab() {
   const { authed } = useConsole();
   const { data, setData, error, loading } = useApiData(getSettings, []);
@@ -27,6 +48,8 @@ export default function SettingsTab() {
   const [maxRefunds, setMaxRefunds] = useState("");
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  // Validation errors are shown under the field they belong to.
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<Field, string>>>({});
 
   // Populate the form whenever fresh settings arrive.
   useEffect(() => {
@@ -45,14 +68,21 @@ export default function SettingsTab() {
     const limitNum = Number(limit);
     const maxNum = Number(maxRefunds);
     const cur = currency.trim().toUpperCase();
-    if (!Number.isFinite(limitNum) || limitNum < 0 || limitNum > 10_000) {
-      return setMessage({ ok: false, text: "Enter an auto-refund limit between 0 and 10,000." });
-    }
-    if (!Number.isInteger(maxNum) || maxNum < 0 || maxNum > 10) {
-      return setMessage({ ok: false, text: "Max refunds must be a whole number from 0 to 10." });
+    const errors: Partial<Record<Field, string>> = {};
+    if (limit.trim() === "" || !Number.isFinite(limitNum) || limitNum < 0 || limitNum > 10_000) {
+      errors.limit = "Enter an auto-refund limit between 0 and 10,000.";
     }
     if (!/^[A-Z]{3}$/.test(cur)) {
-      return setMessage({ ok: false, text: "Currency must be a 3-letter code, for example USD." });
+      errors.currency = "Use a 3-letter currency code, for example USD.";
+    }
+    if (maxRefunds.trim() === "" || !Number.isInteger(maxNum) || maxNum < 0 || maxNum > 10) {
+      errors.max = "Enter a whole number from 0 to 10.";
+    }
+    setFieldErrors(errors);
+    const first = (Object.keys(FIELD_IDS) as Field[]).find((f) => errors[f]);
+    if (first) {
+      document.getElementById(FIELD_IDS[first])?.focus();
+      return;
     }
 
     setSaving(true);
@@ -102,9 +132,14 @@ export default function SettingsTab() {
                 step="0.01"
                 value={limit}
                 onChange={(e) => setLimit(e.target.value)}
-                aria-describedby="settings-limit-help"
+                aria-invalid={!!fieldErrors.limit}
+                aria-describedby={describedBy(
+                  fieldErrors.limit && "settings-limit-error",
+                  "settings-limit-help",
+                )}
                 data-testid="settings-limit"
               />
+              <FieldError id="settings-limit-error" text={fieldErrors.limit} />
               <p id="settings-limit-help" className="text-sm text-muted">
                 Refunds up to this amount are issued after the customer confirms. Larger ones wait
                 for approval. Currently {formatCents(data.auto_refund_limit_cents, data.currency)}.
@@ -118,8 +153,11 @@ export default function SettingsTab() {
                 maxLength={3}
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value)}
+                aria-invalid={!!fieldErrors.currency}
+                aria-describedby={describedBy(fieldErrors.currency && "settings-currency-error")}
                 data-testid="settings-currency"
               />
+              <FieldError id="settings-currency-error" text={fieldErrors.currency} />
             </div>
             <div className="space-y-2">
               <Label htmlFor="settings-max">Max refunds per conversation</Label>
@@ -131,9 +169,14 @@ export default function SettingsTab() {
                 step="1"
                 value={maxRefunds}
                 onChange={(e) => setMaxRefunds(e.target.value)}
-                aria-describedby="settings-max-help"
+                aria-invalid={!!fieldErrors.max}
+                aria-describedby={describedBy(
+                  fieldErrors.max && "settings-max-error",
+                  "settings-max-help",
+                )}
                 data-testid="settings-max-refunds"
               />
+              <FieldError id="settings-max-error" text={fieldErrors.max} />
               <p id="settings-max-help" className="text-sm text-muted">
                 Stops one chat from issuing many small refunds.
               </p>

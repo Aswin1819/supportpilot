@@ -27,6 +27,17 @@ changes.
   used in 8 px steps, visible `focus-visible` rings, `prefers-reduced-motion` respected.
 - **Layout**: `components/AppHeader.tsx` is the shared header (logo mark, nav with short labels on
   mobile, theme toggle). Every screen was checked at 1280×800 and 375×812 in both themes.
+- **Checked with the `ui-ux-pro-max` design plugins** (`ui-ux-pro-max`, `design-system`,
+  `ui-styling`). That pass found and fixed these gaps:
+  - Components now use tokens only, with no raw palette classes (the danger button, the
+    escalation dot).
+  - Form-control borders meet WCAG 1.4.11 (3:1). Light `--input` is 3.4:1 and dark is 3.75:1.
+  - The dark hover on primary buttons is violet-700, so its white text is 7.1:1.
+  - Clickable elements show a pointer cursor again. Tailwind v4 dropped it from buttons.
+  - Enter in the chat box does not send while an IME is composing (Japanese, Chinese, Korean).
+  - The trace chips have larger targets.
+  - Settings errors appear under their field, with `aria-invalid` and `aria-describedby`, and
+    focus moves to the first field with an error.
 
 ```bash
 npm run lint           # ESLint

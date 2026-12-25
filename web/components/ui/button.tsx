@@ -12,7 +12,8 @@ export const buttonVariants = cva(
         secondary:
           "border border-input bg-surface text-foreground shadow-sm hover:bg-surface-muted",
         ghost: "text-foreground hover:bg-surface-muted",
-        danger: "bg-danger-solid text-white shadow-sm hover:bg-red-700",
+        danger:
+          "bg-danger-solid text-danger-solid-foreground shadow-sm hover:bg-danger-solid-hover",
         link: "h-auto px-0 text-accent underline-offset-4 hover:underline",
       },
       size: {

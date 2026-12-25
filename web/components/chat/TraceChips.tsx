@@ -25,7 +25,7 @@ export default function TraceChips({ events }: { events: AgentEvent[] }) {
           <details key={i} className="group max-w-full" data-testid="trace-tool">
             <summary
               className={cn(
-                "flex cursor-pointer list-none items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium select-none [&::-webkit-details-marker]:hidden",
+                "flex cursor-pointer list-none items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium select-none [&::-webkit-details-marker]:hidden",
                 ev.ok
                   ? "border-border bg-surface text-muted"
                   : "border-danger/30 bg-danger-soft text-danger",
@@ -53,7 +53,7 @@ export default function TraceChips({ events }: { events: AgentEvent[] }) {
           </details>
         ) : (
           <details key={i} className="group max-w-full" data-testid="trace-guardrail">
-            <summary className="flex cursor-pointer list-none items-center gap-1 rounded-full border border-warning/30 bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning select-none [&::-webkit-details-marker]:hidden">
+            <summary className="flex cursor-pointer list-none items-center gap-1 rounded-full border border-warning/30 bg-warning-soft px-2.5 py-1 text-xs font-medium text-warning select-none [&::-webkit-details-marker]:hidden">
               <ChevronRight
                 className="size-3 transition-transform group-open:rotate-90"
                 aria-hidden

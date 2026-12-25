@@ -18,7 +18,7 @@
   --foreground: #0f172a; /* slate-900 */
   --muted: #475569; /* slate-600, 7.6:1 on white */
   --border: #e2e8f0; /* slate-200 */
-  --input: #cbd5e1; /* slate-300 */
+  --input: #7c8ca2; /* form-control borders: 3.4:1 on white (WCAG 1.4.11) */
 
   --primary: #7c3aed; /* violet-600, white text 5.7:1 */
   --primary-hover: #6d28d9; /* violet-700 */
@@ -35,6 +35,9 @@
   --danger: #b91c1c;
   --danger-soft: #fef2f2;
   --danger-solid: #dc2626;
+  --danger-solid-hover: #b91c1c;
+  --danger-solid-foreground: #ffffff;
+  --warning-solid: #f59e0b; /* status dots and icons only; not for text */
   --info: #1d4ed8;
   --info-soft: #eff6ff;
 
@@ -48,10 +51,10 @@
   --foreground: #f8fafc;
   --muted: #94a3b8; /* slate-400, 6.9:1 on slate-900 */
   --border: #1e293b;
-  --input: #334155; /* slate-700 */
+  --input: #64748b; /* slate-500: 3.75:1 on slate-900 (WCAG 1.4.11) */
 
   --primary: #7c3aed;
-  --primary-hover: #8b5cf6;
+  --primary-hover: #6d28d9; /* violet-700: white text 7.1:1 */
   --primary-foreground: #ffffff;
   --accent: #c4b5fd; /* violet-300 */
   --accent-soft: rgb(139 92 246 / 0.16);
@@ -65,6 +68,9 @@
   --danger: #fca5a5;
   --danger-soft: rgb(239 68 68 / 0.14);
   --danger-solid: #dc2626;
+  --danger-solid-hover: #b91c1c;
+  --danger-solid-foreground: #ffffff;
+  --warning-solid: #f59e0b; /* status dots and icons only; not for text */
   --info: #93c5fd;
   --info-soft: rgb(59 130 246 / 0.14);
 
@@ -96,6 +102,9 @@
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-danger-solid: var(--danger-solid);
+  --color-danger-solid-hover: var(--danger-solid-hover);
+  --color-danger-solid-foreground: var(--danger-solid-foreground);
+  --color-warning-solid: var(--warning-solid);
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
 
@@ -109,6 +118,15 @@
   * {
     border-color: var(--border);
     scrollbar-width: thin; /* not inherited, so set on every element */
+  }
+  /* Tailwind v4 no longer sets a pointer cursor on buttons; restore it for everything clickable. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"],
+  select:not(:disabled),
+  summary,
+  label[for] {
+    cursor: pointer;
   }
   html {
     -webkit-text-size-adjust: 100%;
