@@ -41,7 +41,7 @@ server = MCPServer(
 )
 
 
-def _run(tool: str, args: dict) -> str:
+def _run(tool: str, args: dict, state: dict | None = None) -> str:
     s = get_settings()
     tenant_id = db.resolve_tenant(s.mcp_tenant)
     if not tenant_id:
@@ -49,7 +49,7 @@ def _run(tool: str, args: dict) -> str:
     tenant = db.get_tenant(tenant_id)
     with db.tenant_tx(tenant_id) as conn:
         ctx = ToolContext(conn=conn, tenant=tenant, integrations=get_integrations(tenant["store_fixture"]),
-                          conversation_id=None, state={}, vault=PiiVault(), actor_type="mcp")
+                          conversation_id=None, state=state or {}, vault=PiiVault(), actor_type="mcp")
         result = ToolExecutor(ctx).run(tool, args)
     # Tokenize PII in the output; the mapping is discarded (MCP calls are stateless).
     return json.dumps(PiiVault().tokenize_obj(result), default=str)
@@ -74,9 +74,8 @@ def search_policy(query: str) -> str:
     "Refund an order to the original payment method. Without confirm=true returns a preview only. "
     "Amounts above the merchant's automatic limit are queued for supervisor approval, not issued."))
 def issue_refund(order_number: str, email: str, amount: float, reason: str, confirm: bool = False) -> str:
-    if not confirm:
-        return json.dumps({"status": "preview", "message": f"Would refund {amount:.2f} on order {order_number}. Call again with confirm=true to proceed."})
-    return _run("issue_refund", {"order_number": order_number, "email": email, "amount": amount, "reason": reason})
+    args = {"order_number": order_number, "email": email, "amount": amount, "reason": reason}
+    return _run("issue_refund", args, state={"mcp_confirmed": confirm})
 
 
 @server.tool(description="Create a handoff ticket for a human support agent.")

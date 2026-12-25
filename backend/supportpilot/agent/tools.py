@@ -250,14 +250,18 @@ class ToolExecutor:
         refundable = min(ctx.integrations.payments.refundable_cents(o.payment_ref), o.total_cents - already) if o.payment_ref else 0
         if amount_cents > refundable:
             return {"error": "amount_too_large", "message": f"At most {_fmt(max(refundable, 0), o.currency)} can be refunded on this order."}
-        # 7. Explicit confirmation, which must come from a new customer message (see agent.py)
+        # 7. Explicit confirmation. In chat it must come from a new customer message (see
+        #    agent/loop.py); over MCP the host's human approves a second call with confirm=true.
+        summary = f"Refund {_fmt(amount_cents, o.currency)} to the original payment method for order {o.name}"
         action = {"tool": "issue_refund", "order": o.name, "amount_cents": amount_cents}
         pending = ctx.state.get("pending_action")
-        if ctx.actor_type != "mcp" and not (pending and pending.get("confirmed") and
-                                            {k: pending.get(k) for k in action} == action):
+        if ctx.actor_type == "mcp":
+            if not ctx.state.get("mcp_confirmed"):
+                return {"status": "preview", "summary": summary,
+                        "message": "All checks passed. Call again with confirm=true to proceed."}
+        elif not (pending and pending.get("confirmed") and {k: pending.get(k) for k in action} == action):
             ctx.state["pending_action"] = {**action, "confirmed": False, "reason": reason, "currency": o.currency,
                                            "request_id": uuid.uuid4().hex}
-            summary = f"Refund {_fmt(amount_cents, o.currency)} to the original payment method for order {o.name}"
             return {"status": "confirmation_required", "summary": summary,
                     "message": "Ask the customer to confirm this exact refund. Do not call issue_refund again until they confirm."}
         request_id = (ctx.state.pop("pending_action", None) or {}).get("request_id") or uuid.uuid4().hex
