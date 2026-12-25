@@ -1,22 +1,35 @@
 "use client";
 
-// Refund approval queue. Refunds above the tenant's auto-refund limit wait
-// here until a supervisor/admin approves (refund is issued) or rejects them.
+// Refund approval queue. Refunds above the store's auto-refund limit wait here
+// until a supervisor or admin approves (the refund is issued) or rejects them.
 
+import { Check, ClipboardCheck, X } from "lucide-react";
 import { useState } from "react";
-import {
-  decideApproval,
-  listApprovals,
-  type Approval,
-  type ApprovalFilter,
-} from "@/lib/api";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input, Select } from "@/components/ui/field";
+import { EmptyState, SkeletonRows } from "@/components/ui/states";
+import { decideApproval, listApprovals, type Approval, type ApprovalFilter } from "@/lib/api";
 import { formatCents, formatDate } from "@/lib/format";
 import { RedirectingToLogin, describeError, useApiData, useConsole } from "./ConsoleContext";
+import SectionHeader from "./SectionHeader";
 import StatusBadge from "./StatusBadge";
-import styles from "./console.module.css";
 
-const FORBIDDEN = "You need the supervisor role to decide refunds.";
-const FILTERS: ApprovalFilter[] = ["pending", "approved", "rejected", "all"];
+const FORBIDDEN = "You need the supervisor role to approve or reject refunds.";
+const FILTERS: { value: ApprovalFilter; label: string }[] = [
+  { value: "pending", label: "Waiting" },
+  { value: "approved", label: "Approved" },
+  { value: "rejected", label: "Rejected" },
+  { value: "all", label: "All" },
+];
+
+const EMPTY: Record<ApprovalFilter, string> = {
+  pending: "Nothing is waiting for you. Refunds above the store's limit appear here.",
+  approved: "No refunds have been approved yet.",
+  rejected: "No refunds have been rejected.",
+  all: "No refund requests have needed approval yet.",
+};
 
 export default function ApprovalsTab() {
   const { hasRole } = useConsole();
@@ -34,48 +47,56 @@ export default function ApprovalsTab() {
 
   return (
     <section>
-      <div className={styles.toolbar}>
-        <h2>Refund approvals</h2>
-        <div className={styles.toolbarRight}>
-          <label className="sr-only" htmlFor="approval-filter">
-            Status
-          </label>
-          <select
-            id="approval-filter"
-            className={`input ${styles.select}`}
-            value={filter}
-            onChange={(e) => setFilter(e.target.value as ApprovalFilter)}
-            data-testid="approval-filter"
-          >
-            {FILTERS.map((f) => (
-              <option key={f} value={f}>
-                {f[0].toUpperCase() + f.slice(1)}
-              </option>
-            ))}
-          </select>
-          <button className="btn btn-sm" onClick={reload} disabled={loading}>
-            Refresh
-          </button>
-        </div>
-      </div>
+      <SectionHeader
+        title="Refund approvals"
+        description="Refunds above the store's auto-refund limit wait here for a decision."
+        onRefresh={reload}
+        loading={loading}
+      >
+        <label className="sr-only" htmlFor="approval-filter">
+          Show
+        </label>
+        <Select
+          id="approval-filter"
+          className="w-auto"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value as ApprovalFilter)}
+          data-testid="approval-filter"
+        >
+          {FILTERS.map((f) => (
+            <option key={f.value} value={f.value}>
+              {f.label}
+            </option>
+          ))}
+        </Select>
+      </SectionHeader>
 
       {!canDecide && (
-        <p className="alert alert-info">
-          You can view the queue. Approving or rejecting refunds needs the
-          supervisor role.
-        </p>
+        <Alert tone="info" className="mb-4">
+          You can view the queue. Approving or rejecting refunds needs the supervisor role.
+        </Alert>
       )}
 
       {error ? (
-        <p className="alert alert-error">{describeError(error, FORBIDDEN)}</p>
+        <Alert
+          tone="danger"
+          title="Couldn't load approvals"
+          action={
+            <Button size="sm" onClick={reload}>
+              Try again
+            </Button>
+          }
+        >
+          {describeError(error, FORBIDDEN)}
+        </Alert>
       ) : loading && !data ? (
-        <p className="muted">
-          <span className="spinner" /> Loading…
-        </p>
+        <SkeletonRows />
       ) : data && data.length === 0 ? (
-        <p className={styles.empty}>No {filter === "all" ? "" : filter} approvals.</p>
+        <EmptyState icon={ClipboardCheck} title="All caught up">
+          {EMPTY[filter]}
+        </EmptyState>
       ) : (
-        <ul className={styles.approvalList}>
+        <ul className="space-y-4">
           {data?.map((a) => (
             <ApprovalRow key={a.id} approval={a} canDecide={canDecide} onUpdated={onUpdated} />
           ))}
@@ -96,97 +117,107 @@ function ApprovalRow({
 }) {
   const { authed } = useConsole();
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function decide(decision: "approve" | "reject") {
-    setBusy(true);
+    setBusy(decision);
     setError(null);
     try {
       onUpdated(await authed((t) => decideApproval(t, a.id, decision, note.trim())));
     } catch (err) {
       if (!(err instanceof RedirectingToLogin)) setError(describeError(err, FORBIDDEN));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
-  return (
-    <li className={`card ${styles.approval}`} data-testid="approval-row" data-status={a.status}>
-      <div className={styles.approvalMain}>
-        <div className={styles.approvalHead}>
-          <span className={styles.amount}>{formatCents(a.amount_cents, a.currency)}</span>
-          <span className="muted">order {a.order_name}</span>
-          <StatusBadge status={a.status} />
-        </div>
-        <p className={styles.reason}>{a.reason}</p>
-        <dl className={styles.meta}>
-          <div>
-            <dt>Requested</dt>
-            <dd>{formatDate(a.requested_at)}</dd>
-          </div>
-          <div>
-            <dt>Conversation</dt>
-            <dd>
-              <code>{a.conversation_id}</code>
-            </dd>
-          </div>
-          {a.decided_by && (
-            <div>
-              <dt>Decided by</dt>
-              <dd>
-                {a.decided_by} · {formatDate(a.decided_at)}
-              </dd>
-            </div>
-          )}
-          {a.decision_note && (
-            <div>
-              <dt>Note</dt>
-              <dd>{a.decision_note}</dd>
-            </div>
-          )}
-          {a.stripe_refund_id && (
-            <div>
-              <dt>Stripe refund</dt>
-              <dd>
-                <code>{a.stripe_refund_id}</code>
-              </dd>
-            </div>
-          )}
-        </dl>
-      </div>
+  const isPending = a.status === "pending";
 
-      {a.status === "pending" && canDecide && (
-        <div className={styles.decision}>
-          <input
-            className="input"
-            placeholder="Note (optional)"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            aria-label={`Decision note for ${a.order_name}`}
-            data-testid={`note-${a.id}`}
-          />
-          <div className={styles.decisionButtons}>
-            <button
-              className="btn btn-primary btn-sm"
-              disabled={busy}
-              onClick={() => decide("approve")}
-              data-testid={`approve-${a.id}`}
-            >
-              Approve
-            </button>
-            <button
-              className="btn btn-danger btn-sm"
-              disabled={busy}
-              onClick={() => decide("reject")}
-              data-testid={`reject-${a.id}`}
-            >
-              Reject
-            </button>
+  return (
+    <li data-testid="approval-row" data-status={a.status}>
+      <Card className={isPending ? "border-l-4 border-l-warning" : undefined}>
+        <div className="flex flex-col gap-4 p-4 sm:p-6 lg:flex-row lg:items-start">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-2xl font-semibold tracking-tight tabular-nums">
+                {formatCents(a.amount_cents, a.currency)}
+              </span>
+              <span className="text-sm text-muted">for order {a.order_name}</span>
+              <StatusBadge status={a.status} />
+            </div>
+            <p className="mt-2 text-sm leading-6">
+              <span className="text-muted">Reason: </span>
+              {a.reason}
+            </p>
+            <dl className="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+              <Meta label="Requested">{formatDate(a.requested_at)}</Meta>
+              <Meta label="Conversation">
+                <code className="text-xs break-all">{a.conversation_id}</code>
+              </Meta>
+              {a.decided_by && (
+                <Meta label="Decided by">
+                  {a.decided_by} · {formatDate(a.decided_at)}
+                </Meta>
+              )}
+              {a.decision_note && <Meta label="Note">{a.decision_note}</Meta>}
+              {a.stripe_refund_id && (
+                <Meta label="Stripe refund">
+                  <code className="text-xs">{a.stripe_refund_id}</code>
+                </Meta>
+              )}
+            </dl>
           </div>
-          {error && <p className="alert alert-error">{error}</p>}
+
+          {isPending && canDecide && (
+            <div className="w-full space-y-2 lg:w-72">
+              <label htmlFor={`note-${a.id}`} className="text-sm font-medium">
+                Note{" "}
+                <span className="font-normal text-muted">(optional, saved in the audit log)</span>
+              </label>
+              <Input
+                id={`note-${a.id}`}
+                placeholder="e.g. Checked with the warehouse"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                data-testid={`note-${a.id}`}
+              />
+              <div className="flex gap-2">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  className="flex-1"
+                  disabled={busy !== null}
+                  onClick={() => decide("approve")}
+                  data-testid={`approve-${a.id}`}
+                >
+                  <Check /> {busy === "approve" ? "Approving…" : "Approve & refund"}
+                </Button>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  className="flex-1"
+                  disabled={busy !== null}
+                  onClick={() => decide("reject")}
+                  data-testid={`reject-${a.id}`}
+                >
+                  <X /> {busy === "reject" ? "Rejecting…" : "Reject"}
+                </Button>
+              </div>
+              {error && <Alert tone="danger">{error}</Alert>}
+            </div>
+          )}
         </div>
-      )}
+      </Card>
     </li>
+  );
+}
+
+function Meta({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs font-medium text-muted">{label}</dt>
+      <dd className="mt-0.5">{children}</dd>
+    </div>
   );
 }

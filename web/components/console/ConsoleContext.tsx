@@ -53,43 +53,58 @@ export function ConsoleProvider({ me, children }: { me: Me; children: React.Reac
     (...roles: Role[]) => roles.some((r) => me.roles.includes(r)),
     [me.roles],
   );
-  return (
-    <Ctx.Provider value={{ me, hasRole, authed: callWithToken }}>{children}</Ctx.Provider>
-  );
+  return <Ctx.Provider value={{ me, hasRole, authed: callWithToken }}>{children}</Ctx.Provider>;
 }
 
 /**
- * Tiny data-loading hook: runs `load` on mount (and when `deps` change),
- * tracks loading/error, and exposes `reload` and `setData` for optimistic
- * updates (e.g. replacing one approval after a decision).
+ * Tiny data-loading hook: runs `load` on mount (and when `deps` change), tracks
+ * loading/error, and exposes `reload` and `setData` for optimistic updates
+ * (e.g. replacing one approval after a decision). `loading` is derived from
+ * whether the latest result belongs to the current request, so the effect only
+ * sets state from async callbacks.
  */
-export function useApiData<T>(
-  load: (token: string) => Promise<T>,
-  deps: React.DependencyList,
-) {
+export function useApiData<T>(load: (token: string) => Promise<T>, deps: React.DependencyList) {
   const { authed } = useConsole();
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  const [loading, setLoading] = useState(true);
   const [version, setVersion] = useState(0);
+  const key = JSON.stringify([...deps, version]);
+  const [result, setResult] = useState<{ key: string | null; data: T | null; error: unknown }>({
+    key: null,
+    data: null,
+    error: null,
+  });
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError(null);
     authed(load)
-      .then((d) => !cancelled && setData(d))
+      .then((d) => !cancelled && setResult({ key, data: d, error: null }))
       .catch((e) => {
-        if (!cancelled && !(e instanceof RedirectingToLogin)) setError(e);
-      })
-      .finally(() => !cancelled && setLoading(false));
+        if (!cancelled && !(e instanceof RedirectingToLogin)) {
+          setResult((prev) => ({ key, data: prev.data, error: e }));
+        }
+      });
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, version]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` captures deps + version
+  }, [key]);
 
-  return { data, setData, error, loading, reload: () => setVersion((v) => v + 1) };
+  const setData = useCallback(
+    (update: T | null | ((prev: T | null) => T | null)) =>
+      setResult((prev) => ({
+        ...prev,
+        data:
+          typeof update === "function" ? (update as (p: T | null) => T | null)(prev.data) : update,
+      })),
+    [],
+  );
+
+  return {
+    data: result.data,
+    setData,
+    error: result.key === key ? result.error : null,
+    loading: result.key !== key,
+    reload: () => setVersion((v) => v + 1),
+  };
 }
 
 /** Human-readable error text; 403 gets a role-specific hint. */

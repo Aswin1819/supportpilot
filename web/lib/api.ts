@@ -188,10 +188,10 @@ export function getPublicConfig(tenant: string) {
 }
 
 export function createConversation(tenant: string) {
-  return request<{ conversation_id: string }>(
-    `/v1/tenants/${seg(tenant)}/conversations`,
-    { method: "POST", body: {} },
-  );
+  return request<{ conversation_id: string }>(`/v1/tenants/${seg(tenant)}/conversations`, {
+    method: "POST",
+    body: {},
+  });
 }
 
 export function sendMessage(tenant: string, conversationId: string, text: string) {

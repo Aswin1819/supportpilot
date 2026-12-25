@@ -1,3 +1,5 @@
+/* eslint-disable @next/next/no-location-assign-relative-destination --
+   These are full-page navigations to the identity provider (login/logout), not Next.js routes. */
 // Minimal OpenID Connect client: Authorization Code flow + PKCE.
 //
 // Why PKCE? This is a "public" client: code running in a browser cannot keep
@@ -57,9 +59,7 @@ export function discover(): Promise<DiscoveryDocument> {
       })
       .catch((err) => {
         discoveryCache = null; // allow retry
-        throw err instanceof Error
-          ? err
-          : new Error("Could not reach the identity provider.");
+        throw err instanceof Error ? err : new Error("Could not reach the identity provider.");
       });
   }
   return discoveryCache;
@@ -81,10 +81,7 @@ function randomString(): string {
 
 /** PKCE S256: code_challenge = BASE64URL(SHA256(code_verifier)). */
 async function pkceChallenge(verifier: string): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(verifier),
-  );
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
   return base64url(new Uint8Array(digest));
 }
 
@@ -124,11 +121,19 @@ export function handleCallback(search: string): Promise<void> {
   return pendingCallback;
 }
 
+// Plain-language text for the OAuth error codes people actually run into.
+const IDP_ERRORS: Record<string, string> = {
+  access_denied: "Sign-in was cancelled or your account isn't allowed to use the console.",
+  login_required: "Your session has ended. Please sign in again.",
+  temporarily_unavailable: "The sign-in service is busy. Please try again in a moment.",
+  server_error: "The sign-in service had a problem. Please try again.",
+};
+
 async function exchangeCode(search: string): Promise<void> {
   const params = new URLSearchParams(search);
   const error = params.get("error");
   if (error) {
-    throw new Error(params.get("error_description") || error);
+    throw new Error(IDP_ERRORS[error] ?? params.get("error_description") ?? error);
   }
 
   const code = params.get("code");
@@ -174,10 +179,7 @@ async function exchangeCode(search: string): Promise<void> {
   sessionStorage.setItem(K.accessToken, tokens.access_token);
   if (tokens.id_token) sessionStorage.setItem(K.idToken, tokens.id_token);
   if (tokens.expires_in) {
-    sessionStorage.setItem(
-      K.expiresAt,
-      String(Date.now() + tokens.expires_in * 1000),
-    );
+    sessionStorage.setItem(K.expiresAt, String(Date.now() + tokens.expires_in * 1000));
   }
 }
 

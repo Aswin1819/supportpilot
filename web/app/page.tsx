@@ -1,49 +1,131 @@
+import { ArrowRight, Building2, MessageSquare, ShieldCheck, Users } from "lucide-react";
 import Link from "next/link";
-import styles from "./page.module.css";
+import AppHeader from "@/components/AppHeader";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
 
 const DEMO_STORES = [
-  { slug: "acme", name: "Acme", blurb: "Demo store #1: customer-facing support chat." },
-  { slug: "globex", name: "Globex", blurb: "Demo store #2: same agent, separate tenant data and refund limits." },
+  {
+    slug: "acme",
+    name: "Acme Outdoor Co.",
+    blurb: "Tents, jackets and trail gear. Refunds up to $100 skip the approval queue.",
+  },
+  {
+    slug: "globex",
+    name: "Globex Home Goods",
+    blurb: "Bedding and homeware. Same agent, separate data, and a $50 approval limit.",
+  },
+];
+
+const FEATURES = [
+  {
+    icon: MessageSquare,
+    title: "Answers with real order data",
+    text: "Looks up orders and shipments, quotes the store's own policy, and cites it.",
+  },
+  {
+    icon: ShieldCheck,
+    title: "Refunds with guardrails",
+    text: "The customer confirms every refund. Anything above the limit waits for a person.",
+  },
+  {
+    icon: Users,
+    title: "A console for your team",
+    text: "Single sign-on, role-based approvals, human handoffs and a full audit log.",
+  },
+  {
+    icon: Building2,
+    title: "One agent, many stores",
+    text: "Each store's data is isolated in the database with row-level security.",
+  },
 ];
 
 export default function LandingPage() {
   return (
-    <main className={styles.page}>
-      <header className={styles.hero}>
-        <span className="badge badge-accent">Portfolio demo</span>
-        <h1>SupportPilot</h1>
-        <p className={styles.lead}>
-          An AI support agent for e-commerce merchants. It looks up orders,
-          answers policy questions and issues refunds, with guardrails,
-          PII redaction and a human approval queue for anything above the
-          merchant&apos;s auto-refund limit.
-        </p>
-        <ul className={styles.features}>
-          <li>Multi-tenant: each store has its own data, limits and staff</li>
-          <li>Staff console behind OIDC single sign-on (Keycloak)</li>
-          <li>Role-based refund approvals with a full audit log</li>
-        </ul>
-      </header>
-
-      <section className={styles.grid}>
-        {DEMO_STORES.map((s) => (
-          <Link key={s.slug} href={`/chat/${s.slug}`} className={`card ${styles.tile}`}>
-            <span className={styles.tileLabel}>Customer chat</span>
-            <h2>{s.name}</h2>
-            <p className="muted">{s.blurb}</p>
-            <span className={styles.tileCta}>Open /chat/{s.slug} →</span>
-          </Link>
-        ))}
-        <Link href="/console" className={`card ${styles.tile}`}>
-          <span className={styles.tileLabel}>Staff</span>
-          <h2>Support console</h2>
-          <p className="muted">
-            Approve refunds, review conversations, handoffs and the audit log.
-            Requires sign-in.
+    <>
+      <AppHeader />
+      <main id="main" className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
+        <section className="max-w-3xl">
+          <Badge tone="accent">Portfolio demo · fake stores, emulated Shopify and Stripe</Badge>
+          <h1 className="mt-4 text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
+            AI customer support that knows when to ask a human
+          </h1>
+          <p className="mt-4 text-lg leading-8 text-muted">
+            SupportPilot answers order, return and refund questions for e-commerce stores. It issues
+            small refunds on its own and sends larger ones to your team for approval, with every
+            step on the record.
           </p>
-          <span className={styles.tileCta}>Open /console →</span>
-        </Link>
-      </section>
-    </main>
+        </section>
+
+        <section aria-labelledby="try" className="mt-12">
+          <h2 id="try" className="text-sm font-semibold tracking-wide text-muted uppercase">
+            Try it
+          </h2>
+          <div className="mt-4 grid gap-4 md:grid-cols-3">
+            {DEMO_STORES.map((s) => (
+              <Tile
+                key={s.slug}
+                href={`/chat/${s.slug}`}
+                label="Customer chat"
+                title={s.name}
+                text={s.blurb}
+                cta="Open chat"
+              />
+            ))}
+            <Tile
+              href="/console"
+              label="For staff"
+              title="Support console"
+              text="Approve refunds, read conversations and handoffs, and check the audit log. Sign-in required."
+              cta="Sign in"
+            />
+          </div>
+        </section>
+
+        <section aria-labelledby="how" className="mt-16">
+          <h2 id="how" className="text-sm font-semibold tracking-wide text-muted uppercase">
+            What it does
+          </h2>
+          <ul className="mt-4 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {FEATURES.map(({ icon: Icon, title, text }) => (
+              <li key={title}>
+                <div className="flex size-10 items-center justify-center rounded-lg bg-accent-soft text-accent-soft-foreground">
+                  <Icon className="size-5" aria-hidden />
+                </div>
+                <p className="mt-4 font-semibold">{title}</p>
+                <p className="mt-1 text-sm leading-6 text-muted">{text}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </main>
+    </>
+  );
+}
+
+function Tile({
+  href,
+  label,
+  title,
+  text,
+  cta,
+}: {
+  href: string;
+  label: string;
+  title: string;
+  text: string;
+  cta: string;
+}) {
+  return (
+    <Link href={href} className="group rounded-lg">
+      <Card className="flex h-full flex-col p-6 transition-colors group-hover:border-ring">
+        <span className="text-xs font-semibold tracking-wide text-accent uppercase">{label}</span>
+        <p className="mt-2 text-lg font-semibold">{title}</p>
+        <p className="mt-2 flex-1 text-sm leading-6 text-muted">{text}</p>
+        <span className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-accent">
+          {cta} <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+        </span>
+      </Card>
+    </Link>
   );
 }

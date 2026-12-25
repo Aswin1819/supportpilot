@@ -1,59 +1,64 @@
 "use client";
 
-// Conversations the AI escalated to a human (e.g. angry customer, policy gap).
+// Conversations the assistant passed to a person (asked for a human, legal threat...).
 
+import { Headset } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
+import { EmptyState, SkeletonRows } from "@/components/ui/states";
+import { Table, Td, Th } from "@/components/ui/table";
 import { listHandoffs } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { describeError, useApiData } from "./ConsoleContext";
+import SectionHeader from "./SectionHeader";
 import StatusBadge from "./StatusBadge";
-import styles from "./console.module.css";
 
 export default function HandoffsTab() {
   const { data, error, loading, reload } = useApiData(listHandoffs, []);
 
   return (
     <section>
-      <div className={styles.toolbar}>
-        <h2>Human handoffs</h2>
-        <button className="btn btn-sm" onClick={reload} disabled={loading}>
-          Refresh
-        </button>
-      </div>
+      <SectionHeader
+        title="Human handoffs"
+        description="Conversations the assistant passed to your team, with the reason it gave."
+        onRefresh={reload}
+        loading={loading}
+      />
       {error ? (
-        <p className="alert alert-error">{describeError(error)}</p>
+        <Alert tone="danger" title="Couldn't load handoffs">
+          {describeError(error)}
+        </Alert>
       ) : loading && !data ? (
-        <p className="muted">
-          <span className="spinner" /> Loading…
-        </p>
+        <SkeletonRows />
       ) : data && data.length === 0 ? (
-        <p className={styles.empty}>No handoffs.</p>
+        <EmptyState icon={Headset} title="No handoffs">
+          When a customer asks for a person, or the assistant can&apos;t help, the conversation
+          lands here.
+        </EmptyState>
       ) : (
-        <div className={styles.tableWrap}>
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th>Created</th>
-                <th>Reason</th>
-                <th>Status</th>
-                <th>Conversation</th>
+        <Table>
+          <thead>
+            <tr>
+              <Th>Created</Th>
+              <Th>Reason</Th>
+              <Th>Status</Th>
+              <Th className="hidden md:table-cell">Conversation</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {data?.map((h) => (
+              <tr key={h.id} data-testid="handoff-row">
+                <Td className="whitespace-nowrap text-muted">{formatDate(h.created_at)}</Td>
+                <Td>{h.reason}</Td>
+                <Td>
+                  <StatusBadge status={h.status} short />
+                </Td>
+                <Td className="hidden md:table-cell">
+                  <code className="text-xs">{h.conversation_id}</code>
+                </Td>
               </tr>
-            </thead>
-            <tbody>
-              {data?.map((h) => (
-                <tr key={h.id} data-testid="handoff-row">
-                  <td className={styles.nowrap}>{formatDate(h.created_at)}</td>
-                  <td>{h.reason}</td>
-                  <td>
-                    <StatusBadge status={h.status} />
-                  </td>
-                  <td>
-                    <code>{h.conversation_id}</code>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </Table>
       )}
     </section>
   );

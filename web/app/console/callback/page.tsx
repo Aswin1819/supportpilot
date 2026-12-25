@@ -4,41 +4,49 @@
 // We exchange the code for tokens, then replace the URL with /console so the
 // one-time code never stays in browser history.
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { LogIn } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import AppHeader from "@/components/AppHeader";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Loading } from "@/components/ui/states";
 import { handleCallback } from "@/lib/oidc";
-import styles from "@/components/console/console.module.css";
 
 export default function CallbackPage() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    // Read the query string directly (avoids a Suspense boundary that
-    // useSearchParams would require for static rendering).
+    // Read the query string directly (avoids the Suspense boundary that
+    // useSearchParams would need for static rendering).
     handleCallback(window.location.search)
       .then(() => router.replace("/console"))
-      .catch((err: unknown) =>
-        setError(err instanceof Error ? err.message : "Sign-in failed."),
-      );
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Sign-in failed."));
   }, [router]);
 
   return (
-    <main className={styles.centered}>
-      {error ? (
-        <div className={`card ${styles.statusCard}`}>
-          <h1>Sign-in failed</h1>
-          <p className="alert alert-error">{error}</p>
-          <Link href="/console" className="btn btn-primary">
-            Try again
-          </Link>
-        </div>
-      ) : (
-        <p className="muted">
-          <span className="spinner" /> Completing sign-in…
-        </p>
-      )}
-    </main>
+    <>
+      <AppHeader />
+      <main id="main" className="mx-auto flex max-w-md justify-center px-4 py-16">
+        {error ? (
+          <Card className="w-full p-6">
+            <h1 className="text-lg font-semibold">Sign-in didn&apos;t finish</h1>
+            <Alert tone="danger" className="mt-4">
+              {error}
+            </Alert>
+            <Button asChild variant="primary" className="mt-6">
+              <Link href="/console">
+                <LogIn /> Try again
+              </Link>
+            </Button>
+          </Card>
+        ) : (
+          <Loading label="Completing sign-in…" />
+        )}
+      </main>
+    </>
   );
 }

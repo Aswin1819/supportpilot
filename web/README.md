@@ -41,11 +41,11 @@ docker run -p 3104:3104 supportpilot-web
 
 ## Environment variables
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `NEXT_PUBLIC_API_URL` | `http://localhost:8104` | SupportPilot backend base URL |
-| `NEXT_PUBLIC_OIDC_ISSUER` | `http://localhost:8304/realms/supportpilot` | OIDC issuer (Keycloak realm URL) |
-| `NEXT_PUBLIC_OIDC_CLIENT_ID` | `supportpilot-web` | Public OIDC client ID |
+| Variable                     | Default                                     | Purpose                          |
+| ---------------------------- | ------------------------------------------- | -------------------------------- |
+| `NEXT_PUBLIC_API_URL`        | `http://localhost:8104`                     | SupportPilot backend base URL    |
+| `NEXT_PUBLIC_OIDC_ISSUER`    | `http://localhost:8304/realms/supportpilot` | OIDC issuer (Keycloak realm URL) |
+| `NEXT_PUBLIC_OIDC_CLIENT_ID` | `supportpilot-web`                          | Public OIDC client ID            |
 
 `NEXT_PUBLIC_*` values are **inlined into the JavaScript bundle at build time**. To change them you
 must rebuild the app; setting them on a running container does nothing. This is why the Dockerfile
@@ -108,6 +108,7 @@ exchange it for tokens without the verifier.
 
 **Keycloak client setup:** a public client (`supportpilot-web`) with "Standard flow" enabled and
 PKCE method S256. It needs these values:
+
 - Valid redirect URI: `http://localhost:3104/console/callback`
 - Post-logout redirect URI: `http://localhost:3104/*`
 - Web origin: `http://localhost:3104`
@@ -120,6 +121,7 @@ Tokens are kept in `sessionStorage`. This storage is per tab and is cleared when
 The downside is that any JavaScript running on this origin can read it, so an XSS bug would leak
 the access token. **That is acceptable for a demo.** A production deployment would use a
 **Backend-for-Frontend (BFF)**:
+
 - A small server-side component performs the code exchange.
 - It keeps the tokens on the server.
 - It gives the browser only an `httpOnly`, `Secure`, `SameSite` session cookie, which scripts

@@ -1,16 +1,33 @@
-// Colour-coded status pill used across the console tables.
+// Colour-coded status pill used across the console.
 
-const TONE: Record<string, string> = {
-  pending: "badge-warning",
-  open: "badge-accent",
-  escalated: "badge-warning",
-  approved: "badge-success",
-  resolved: "badge-success",
-  closed: "badge",
-  rejected: "badge-danger",
-  failed: "badge-danger",
+import { Badge, type BadgeTone } from "@/components/ui/badge";
+
+const TONE: Record<string, BadgeTone> = {
+  pending: "warning",
+  open: "info",
+  escalated: "warning",
+  approved: "success",
+  executed: "success",
+  resolved: "success",
+  closed: "neutral",
+  rejected: "danger",
+  failed: "danger",
 };
 
-export default function StatusBadge({ status }: { status: string }) {
-  return <span className={`badge ${TONE[status] ?? ""}`}>{status}</span>;
+const LABEL: Record<string, string> = {
+  pending: "Waiting for approval",
+  escalated: "Escalated",
+};
+
+export default function StatusBadge({
+  status,
+  short = false,
+}: {
+  status: string;
+  short?: boolean;
+}) {
+  const label = short ? status : (LABEL[status] ?? status);
+  return (
+    <Badge tone={TONE[status] ?? "neutral"}>{label.charAt(0).toUpperCase() + label.slice(1)}</Badge>
+  );
 }

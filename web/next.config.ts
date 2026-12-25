@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   // which keeps the Docker runtime image small (no full node_modules).
   output: "standalone",
   reactStrictMode: true,
+  devIndicators: false, // keeps the Next.js badge out of demo screenshots
 };
 
 export default nextConfig;
