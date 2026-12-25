@@ -73,6 +73,8 @@ General pattern: write a new version in Secrets Manager → force a new deployme
 ### LLM outage or bad behaviour
 Errors in `llm` spans or an eval regression on the real model: switch to `LLM_PROVIDER=fake` (above), open an incident, and run `python evals/run_evals.py --provider anthropic` against staging before switching back.
 
+Locally (`LLM_PROVIDER=claude_code`), the chat API returns 503 "The assistant is unavailable" with the cause when the Claude Code login has expired or the call budget (`CLAUDE_CODE_MAX_CALLS`) is used up. Fix: run `claude` and sign in again, or set `CLAUDE_CODE_OAUTH_TOKEN`; then restart the API. A step takes 10–40 s, because each one starts a CLI process. That is expected locally and is the reason deployments use `anthropic`.
+
 ### Elevated 5xx on api
 Check `/readyz` (DB?), RDS connections (each in-flight turn holds one pooled connection, see DECISIONS D8), recent deploys. Scale out: `aws ecs update-service --desired-count N`.
 
@@ -81,3 +83,5 @@ Check `/readyz` (DB?), RDS connections (each in-flight turn holds one pooled con
 - Start: `python scripts/dev.py` (Postgres :5504, API :8104, MCP :8204, IdP :8304) + `cd web && npm run dev`
 - Logs: `.data/logs/*.log` (JSON, redacted). Metrics: `curl localhost:8104/metrics`
 - MCP check: `python scripts/mcp_smoke.py`
+- Model: `LLM_PROVIDER=claude_code` (default, your Claude login) or `fake` (offline). Small real eval: `python evals/run_evals.py --provider claude_code --subset real`
+- Docker: `docker compose up --build`. Needs about 4 GB of free RAM; not yet verified on this machine (see README).

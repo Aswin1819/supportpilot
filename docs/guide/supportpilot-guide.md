@@ -527,7 +527,7 @@ sequenceDiagram
 
 | Thing | State | Why |
 |---|---|---|
-| `docker compose up`, Keycloak container, Docker builds, Jaeger | written, not run | No Docker on the build machine. The dev IdP covers the same OIDC flow. |
+| `docker compose up`, Keycloak container, Jaeger | images build; `up` pending | The Docker VM crashed twice from memory pressure (13.7 GB RAM host), and the user then stopped Docker. The dev IdP covers the same OIDC flow. |
 | Real Claude | 10-case subset run, plus a browser refund test | Opus 5.6 through the user's Claude Code login. 5/10 passed, with 0 policy violations. Claude asks for the refund reason before acting, and the two-turn scripts end too early (see `evals/report-claude-code.md`). |
 | Real Shopify and Stripe | adapters ready, emulators used | No accounts yet. Set `SHOPIFY_*` and `STRIPE_SECRET_KEY=sk_test_...` to switch. |
 | AWS deployment | Terraform written and validated | By design: never `plan` or `apply` without an account and approval. |

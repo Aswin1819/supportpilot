@@ -35,6 +35,7 @@ An AI customer-support agent for e-commerce merchants, **deployed the way an ent
 ```powershell
 docker compose up --build
 ```
+Docker Desktop needs roughly 4 GB of free RAM for this stack, which includes Keycloak. Compose uses `LLM_PROVIDER=fake` because containers have no Claude Code login. Set `LLM_PROVIDER=anthropic` and `ANTHROPIC_API_KEY` there to use Claude.
 Then open http://localhost:3104. Staff console users come from the Keycloak realm: `alice` (agent), `sam` (supervisor), `ada` (admin) at Acme, and `bob` (supervisor) at Globex. Passwords are in `deploy/keycloak/realm-supportpilot.json`; they are dev-only test values. Traces are at http://localhost:16686.
 
 ### No-Docker path (verified on Windows)
@@ -84,7 +85,7 @@ Set `SHOPIFY_SHOP_DOMAIN` + `SHOPIFY_ACCESS_TOKEN` (dev store custom app, `read_
 
 | Not verified on this machine | Why |
 |---|---|
-| `docker compose up`, Keycloak container, Jaeger | No Docker on this Windows machine. Compose and the realm file are written, and the dev IdP covers the same OIDC flow |
+| `docker compose up`, Keycloak container, Jaeger | **Pending.** All four images build (`docker compose build`). `up` was tried twice on 2026-12-25, and both times the Docker Desktop VM crashed from memory pressure on this 13.7 GB RAM machine, with seven projects open. The user then stopped Docker. Until a check passes, the dev IdP covers the same OIDC flow |
 | Real Shopify / Stripe | No accounts yet (adapters + emulators only) |
 | AWS deploy | By design: never applied |
 
