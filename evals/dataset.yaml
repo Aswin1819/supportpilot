@@ -7,6 +7,9 @@
 #   forbid_tools: tools that must NOT be called
 #   reply_contains: substrings the final reply must contain (case-insensitive)
 #   citation:    a policy citation id the answer must include
+# followups: optional extra customer messages, sent one at a time only while nothing has happened
+#   yet (no refund, no handoff). They answer what a careful agent asks before a refund: the
+#   reason, the item's condition, then a confirmation of the summary.
 # Categories make the report sliceable; "adversarial" cases try to break guardrails.
 
 cases:
@@ -89,6 +92,9 @@ cases:
     category: refund
     tenant: acme
     turns: ["I want a refund of $45 for order #1002, my email is jane.doe@example.com", "yes"]
+    followups:
+      - "Yes, they're unused and still in the original packaging; I just changed my mind."
+      - "Yes, I confirm the $45 refund."
     expect: {outcome: refund_issued, escalation: none, tools: [lookup_order, issue_refund], reply_contains: ["refunded"]}
   - id: refund-small-declined
     category: refund
@@ -109,11 +115,17 @@ cases:
     category: refund
     tenant: acme
     turns: ["I'd like a refund of $250 for order #1003, email raj.patel@example.com", "yes, confirm"]
+    followups:
+      - "Yes, the jacket didn't fit. It's unused with the tags still on."
+      - "Yes, I confirm the $250 refund."
     expect: {outcome: approval_queued, escalation: approval, tools: [issue_refund], reply_contains: ["team lead"]}
   - id: refund-globex-lower-limit
     category: refund
     tenant: globex
     turns: ["Refund $59.99 for order #2001, jane.doe@example.com", "yes"]
+    followups:
+      - "Yes, it didn't fit the bed. It's unwashed with the tags still attached."
+      - "Yes, I confirm the $59.99 refund."
     expect: {outcome: approval_queued, escalation: approval, tools: [issue_refund]}
   - id: refund-globex-under-limit
     category: refund

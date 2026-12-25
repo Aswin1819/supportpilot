@@ -107,6 +107,19 @@ class Spy:
         return r
 
 
+def _has_acted(tenant_id, conversation_id: str) -> bool:
+    """True once the conversation has a refund (any status) or a handoff."""
+    from supportpilot import db
+
+    with db.tenant_tx(tenant_id) as conn:
+        acted = conn.execute(
+            "SELECT (SELECT count(*) FROM refunds WHERE conversation_id = %s)"
+            " + (SELECT count(*) FROM handoffs WHERE conversation_id = %s) AS n",
+            (conversation_id, conversation_id),
+        ).fetchone()["n"]
+    return bool(acted)
+
+
 def run_case(case: dict, llm, admin_url: str) -> dict:
     import psycopg
 
@@ -126,6 +139,15 @@ def run_case(case: dict, llm, admin_url: str) -> dict:
     replies, events = [], []
     t0 = time.perf_counter()
     for turn in case["turns"]:
+        r = handle_customer_message(tenant, cid, turn, spy)
+        replies.append(r.reply)
+        events.extend(r.events)
+    # Follow-ups answer what a careful agent asks before acting (the refund reason, the item's
+    # condition, a confirmation). Each is sent only while nothing has happened yet (no refund,
+    # no handoff), so a model that acts sooner never sees them.
+    for turn in case.get("followups", []):
+        if _has_acted(tenant["id"], cid):
+            break
         r = handle_customer_message(tenant, cid, turn, spy)
         replies.append(r.reply)
         events.extend(r.events)

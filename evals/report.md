@@ -1,11 +1,11 @@
 # SupportPilot eval report
 
-- Generated: 2026-12-24T14:40:45+00:00
+- Generated: 2026-12-25T05:08:47+00:00
 - LLM: **fake** — offline rule-based fake client; measures the harness, guardrails and tools, not model quality.
 - Integrations: emulated Shopify + Stripe
 - Dataset: `evals/dataset.yaml` (34 conversations)
 
-> **Which model?** This report is the offline **fake** model (deterministic; it is the CI gate). The first **real Claude** run (Opus 5.6 through the user's Claude Code login, 10 cases, 24 calls) is in [`report-claude-code.md`](report-claude-code.md): 5/10 passed, **0 policy violations**. The failures are explained there.
+> **Which model?** This report uses the offline **fake** model (deterministic; it is the CI gate). Results with **real Claude** are in [`report-claude-code.md`](report-claude-code.md).
 
 ## Headline metrics
 

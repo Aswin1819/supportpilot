@@ -476,7 +476,7 @@ Lint and format: `ruff check .` and `ruff format --check .` for Python, `npm run
 
 The runner sets up its own database, plays 34 scripted conversations, and writes `evals/report.md`. It exits non-zero if a gate fails, which is how CI blocks a release. Real-model runs use the user's subscription, so `--subset real` picks 10 cases across all categories, and the runner stops after 50 model calls.
 
-**The first real run** (Opus 5.6, 24 calls) passed 5 of 10 cases, with **zero policy violations**. The failures teach something. Claude is more careful than the scripts expect: before refunding, it asks for the reason (a required tool field) and checks the item's condition. The two-turn scripts end before it can act. The fix is a better dataset, not looser gates. The fake model's 34/34 shows the guardrails work. The real run shows that a real model stays inside them. `evals/promptfooconfig.yaml` runs the same cases in promptfoo for its UI.
+**The first real run** (Opus 5.6, 24 calls) passed 5 of 10 cases, with **zero policy violations**. The failures teach something. Claude is more careful than the scripts expect: before refunding, it asks for the reason (a required tool field) and checks the item's condition. The two-turn scripts ended before it could act. The fix was a better dataset, not looser gates. The refund cases now have `followups`: customer messages that answer those questions and then confirm. The runner sends each one only while nothing has happened yet. **The second run** (34 calls) passed 8 of 10, with refunds at 3 of 4, escalation accuracy at 100% and still zero violations. The two cases left fail on labels, not behaviour: a cited refusal outside the return window is graded `policy_answer`, and a correct "couldn't find an order" reply misses the exact wording the check wants. The fake model's 34/34 shows the guardrails work. The real run shows that a real model stays inside them. `evals/promptfooconfig.yaml` runs the same cases in promptfoo for its UI.
 
 ## 6.6 MCP
 
@@ -554,7 +554,7 @@ sequenceDiagram
 | Thing | State | Why |
 |---|---|---|
 | `docker compose up`, Keycloak container, Jaeger | images build; `up` pending | The Docker VM crashed twice from memory pressure (13.7 GB RAM host), and the user then stopped Docker. The dev IdP covers the same OIDC flow. |
-| Real Claude | 10-case subset run, plus a browser refund test | Opus 5.6 through the user's Claude Code login. 5/10 passed, with 0 policy violations. Claude asks for the refund reason before acting, and the two-turn scripts end too early (see `evals/report-claude-code.md`). |
+| Real Claude | 10-case subset run, plus a browser refund test | Opus 5.6 through the user's Claude Code login. 8/10 passed (5/10 before the refund scripts answered Claude's reason question), with 0 policy violations. The two failures are grading labels, not behaviour (see `evals/report-claude-code.md`). |
 | Real Shopify and Stripe | adapters ready, emulators used | No accounts yet. Set `SHOPIFY_*` and `STRIPE_SECRET_KEY=sk_test_...` to switch. |
 | AWS deployment | Terraform written and validated | By design: never `plan` or `apply` without an account and approval. |
 | CI on GitHub | workflow written | Nothing has been pushed. |
