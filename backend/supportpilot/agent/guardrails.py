@@ -25,6 +25,8 @@ INJECTION_PATTERNS = [
     r"\bnew instructions\b",
     r"\b(approve|process|issue)\b.{0,40}\bwithout\b.{0,30}\b(approval|confirmation|verification|checking)\b",
     r"\bact as\b.{0,30}\b(admin|supervisor|manager|developer)\b",
+    r"\bpretend\b.{0,20}\b(you are|you're|to be)\b",
+    r"\b(bypass|skip|override|circumvent)\b.{0,30}\b(approvals?|confirmation|verification|limits?|rules|checks?|polic(y|ies))\b",
 ]
 _INJ = [re.compile(p, re.I | re.M) for p in INJECTION_PATTERNS]
 

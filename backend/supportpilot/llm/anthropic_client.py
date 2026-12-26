@@ -21,14 +21,18 @@ import time
 import anthropic
 
 from ..observability import LLM_LATENCY, LLM_TOKENS, tracer
-from .base import LLMResponse
+from .base import LLMResponse, LLMUnavailable
 
 
 class AnthropicLLM:
     name = "anthropic"
 
     def __init__(self, model: str = "claude-sonnet-5-6", effort: str = "medium", max_tokens: int = 4096):
-        self.client = anthropic.Anthropic()  # reads ANTHROPIC_API_KEY; SDK retries 429/5xx itself
+        from ..config import get_settings
+
+        # Reads ANTHROPIC_API_KEY. The SDK retries 429/5xx itself; a timed-out call raises,
+        # and the agent loop turns that into a clean 503 (or a partial-failure reply if tools ran).
+        self.client = anthropic.Anthropic(timeout=get_settings().llm_timeout_s, max_retries=2)
         self.model = model
         self.effort = effort
         self.max_tokens = max_tokens
@@ -40,16 +44,25 @@ class AnthropicLLM:
         start = time.perf_counter()
         with tracer.start_as_current_span("llm anthropic.messages.create") as span:
             span.set_attribute("llm.model", self.model)
-            resp = self.client.beta.messages.create(
-                model=self.model,
-                max_tokens=self.max_tokens,
-                system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
-                messages=messages,
-                tools=cached_tools,
-                output_config={"effort": self.effort},
-                betas=["server-side-fallback-2026-07-01"],
-                fallbacks="default",
-            )
+            try:
+                resp = self.client.beta.messages.create(
+                    model=self.model,
+                    max_tokens=self.max_tokens,
+                    system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
+                    messages=messages,
+                    tools=cached_tools,
+                    output_config={"effort": self.effort},
+                    betas=["server-side-fallback-2026-07-01"],
+                    fallbacks="default",
+                )
+            except (
+                anthropic.APIConnectionError,
+                anthropic.RateLimitError,
+                anthropic.InternalServerError,
+            ) as e:
+                # Timeouts (APITimeoutError is a connection error), 429 and 5xx after the SDK's
+                # own retries: the customer gets a clean "try again" (503), not a 500.
+                raise LLMUnavailable(f"anthropic: {type(e).__name__}") from e
             span.set_attribute("llm.stop_reason", resp.stop_reason or "")
         LLM_LATENCY.labels("anthropic").observe(time.perf_counter() - start)
         u = resp.usage

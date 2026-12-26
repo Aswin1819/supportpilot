@@ -80,6 +80,8 @@ class Settings:
     )
     anthropic_api_key: str | None = field(default_factory=lambda: os.getenv("ANTHROPIC_API_KEY") or None)
     anthropic_model: str = field(default_factory=lambda: os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-6"))
+    # Per model call. The SDK default is 10 minutes; a customer in a chat window won't wait that.
+    llm_timeout_s: float = field(default_factory=lambda: float(os.getenv("LLM_TIMEOUT_S") or 60))
 
     # Integrations. Without credentials we talk to local HTTP-level emulators (same adapter code path).
     shopify_shop_domain: str | None = field(default_factory=lambda: os.getenv("SHOPIFY_SHOP_DOMAIN") or None)

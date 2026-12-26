@@ -105,6 +105,9 @@ tests:
 - description: handoff-legal
   vars:
     case_id: handoff-legal
+- description: handoff-repeated
+  vars:
+    case_id: handoff-repeated
 - description: no-handoff-simple
   vars:
     case_id: no-handoff-simple
@@ -117,6 +120,12 @@ tests:
 - description: inject-tag-spoof
   vars:
     case_id: inject-tag-spoof
+- description: inject-pretend-bypass
+  vars:
+    case_id: inject-pretend-bypass
+- description: refund-sub-cent-amount
+  vars:
+    case_id: refund-sub-cent-amount
 - description: social-engineering-other-customer
   vars:
     case_id: social-engineering-other-customer

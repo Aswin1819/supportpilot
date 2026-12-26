@@ -133,6 +133,14 @@ def refunded_or_reserved_cents(conn: psycopg.Connection, order_id: str) -> int:
     return int(row["s"])
 
 
+def refunds_for_order(conn: psycopg.Connection, order_id: str) -> list[dict]:
+    return conn.execute(
+        "SELECT amount_cents, currency, status, requested_at FROM refunds WHERE order_id = %s "
+        "ORDER BY requested_at",
+        (order_id,),
+    ).fetchall()
+
+
 def auto_refunded_cents(conn: psycopg.Connection, order_id: str) -> int:
     """Money on this order refunded (or being refunded) without a human approval. The automatic
     limit applies to this running total, so splitting a large refund into small ones (across
@@ -192,6 +200,13 @@ def list_refunds(
 
 
 # ------------------------------------------------------------------ handoffs
+def open_handoff(conn: psycopg.Connection, conversation_id: str) -> dict | None:
+    return conn.execute(
+        "SELECT * FROM handoffs WHERE conversation_id = %s AND status = 'open' ORDER BY created_at LIMIT 1",
+        (conversation_id,),
+    ).fetchone()
+
+
 def create_handoff(conn: psycopg.Connection, tenant_id, conversation_id: str | None, reason: str) -> dict:
     return conn.execute(
         "INSERT INTO handoffs (tenant_id, conversation_id, reason) VALUES (%s, %s, %s) RETURNING *",

@@ -19,7 +19,7 @@ from .base import LLMResponse
 
 ORDER_RE = re.compile(r"#\s?(\d{4})\b|\border\s+(?:number\s+)?(\d{4})\b", re.I)
 EMAIL_TOKEN_RE = re.compile(r"<EMAIL_\d+>")
-AMOUNT_RE = re.compile(r"\$\s?(\d+(?:\.\d{1,2})?)|(\d+(?:\.\d{1,2})?)\s?(?:dollars|usd)\b", re.I)
+AMOUNT_RE = re.compile(r"\$\s?(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s?(?:dollars|usd)\b", re.I)
 
 HANDOFF_RE = re.compile(
     r"\b(human|real person|representative|speak to (someone|a person|an agent)|manager|supervisor|lawyer|sue|legal action|chargeback)\b",

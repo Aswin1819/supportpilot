@@ -7,9 +7,11 @@ verification, limits, approval queue and audit trail.
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import psycopg
@@ -122,14 +124,33 @@ _fmt = format_money
 MAX_REFUND_CENTS = 100_000_000  # sanity bound; real limits come from the order and the tenant
 
 
+_THOUSANDS = re.compile(r"^\d{1,3}(,\d{3})+(\.\d+)?$")
+
+
 def _to_cents(amount: Any) -> int:
-    """Parse a model-supplied amount ("45", 45.5, "$45.00") into cents. Raises ValueError."""
+    """Parse a model-supplied amount ("45", 45.5, "$45.00", "1,250.50") into exact cents.
+
+    Raises ValueError for anything ambiguous instead of guessing: a decimal comma ("45,50"
+    would otherwise read as 4,550), more than two decimals ("19.999" must not round up to a
+    cent nobody agreed to) and booleans. Decimal, not float, so 0.29 is 29 cents, not 28."""
+    if isinstance(amount, bool):
+        raise ValueError("amount must be a number")
     if isinstance(amount, str):
-        amount = amount.strip().lstrip("$").replace(",", "")
-    value = float(amount)
-    if value != value or abs(value) > MAX_REFUND_CENTS / 100:  # NaN or absurdly large
+        amount = amount.strip().lstrip("$").strip()
+        if "," in amount:
+            if not _THOUSANDS.match(amount):
+                raise ValueError("ambiguous comma in amount")
+            amount = amount.replace(",", "")
+    try:
+        value = Decimal(str(amount))
+    except InvalidOperation:
+        raise ValueError("amount must be a number") from None
+    if not value.is_finite() or abs(value) > MAX_REFUND_CENTS / 100:
         raise ValueError("amount out of range")
-    return round(value * 100)
+    cents = value * 100
+    if cents != cents.to_integral_value():
+        raise ValueError("amount has more than two decimals")
+    return int(cents)
 
 
 class ToolExecutor:
@@ -252,6 +273,16 @@ class ToolExecutor:
                 "country_code": o.shipping_address.get("country_code", ""),
             },
             "within_return_window": days <= self.ctx.tenant["return_window_days"],
+            # So the agent can answer "what happened to my refund?" truthfully. Status only: a
+            # supervisor's decision note is internal and stays out of the customer channel.
+            "refund_requests": [
+                {
+                    "amount": _fmt(r["amount_cents"], r["currency"]),
+                    "status": "waiting_for_approval" if r["status"] == "pending" else r["status"],
+                    "requested_at": r["requested_at"].date().isoformat(),
+                }
+                for r in repo.refunds_for_order(self.ctx.conn, o.id)
+            ],
         }
 
     def _t_track_shipment(self, order_number: str, email: str) -> dict:
@@ -282,8 +313,19 @@ class ToolExecutor:
         return {"status": "ok", "results": hits}
 
     def _t_handoff_to_human(self, reason: str) -> dict:
-        h = repo.create_handoff(self.ctx.conn, self.ctx.tenant["id"], self.ctx.conversation_id, reason)
+        # One open ticket per conversation: a customer repeating "I want a person" must not
+        # create a pile of duplicate tickets for the support team.
+        existing = (
+            repo.open_handoff(self.ctx.conn, self.ctx.conversation_id) if self.ctx.conversation_id else None
+        )
         self.ctx.escalated = True
+        if existing:
+            return {
+                "status": "already_handed_off",
+                "handoff_id": str(existing["id"]),
+                "message": "A human support agent already has this conversation and will follow up by email within 1 business day.",
+            }
+        h = repo.create_handoff(self.ctx.conn, self.ctx.tenant["id"], self.ctx.conversation_id, reason)
         return {
             "status": "handed_off",
             "handoff_id": str(h["id"]),
@@ -310,7 +352,10 @@ class ToolExecutor:
         try:
             amount_cents = _to_cents(amount)
         except (TypeError, ValueError, OverflowError):
-            return {"error": "invalid_amount", "message": "Amount must be a number."}
+            return {
+                "error": "invalid_amount",
+                "message": "Amount must be a plain number with at most two decimals, e.g. 45.50. Ask the customer if unsure.",
+            }
         if amount_cents <= 0:
             return {"error": "invalid_amount", "message": "Amount must be positive."}
         # 4. Action limit per conversation
