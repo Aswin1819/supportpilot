@@ -1,7 +1,9 @@
 "use client";
 
-// Store policy settings (admin only). The auto-refund limit is stored in cents by
-// the API but edited here in major units (e.g. dollars).
+// Store policy settings (admin only). The auto-refund limit is stored in US cents by
+// the API but edited here in dollars. Orders in other currencies (yen, dinar, ...) are
+// checked against this limit converted at a fixed rate (backend/supportpilot/money.py).
+// The store currency comes from the shop and is shown read-only.
 
 import { Save } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -121,9 +123,7 @@ export default function SettingsTab() {
         <Card className="max-w-xl">
           <form className="space-y-6 p-6" onSubmit={onSave} noValidate>
             <div className="space-y-2">
-              <Label htmlFor="settings-limit">
-                Auto-refund limit ({currency || data.currency})
-              </Label>
+              <Label htmlFor="settings-limit">Auto-refund limit (USD)</Label>
               <Input
                 id="settings-limit"
                 type="number"
@@ -142,22 +142,31 @@ export default function SettingsTab() {
               <FieldError id="settings-limit-error" text={fieldErrors.limit} />
               <p id="settings-limit-help" className="text-sm text-muted">
                 Refunds up to this amount are issued after the customer confirms. Larger ones wait
-                for approval. Currently {formatCents(data.auto_refund_limit_cents, data.currency)}.
+                for approval. Currently {formatCents(data.auto_refund_limit_cents, "USD")}, set in
+                US dollars; orders in other currencies use it converted at a fixed rate.
               </p>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="settings-currency">Currency</Label>
+              <Label htmlFor="settings-currency">Store currency</Label>
               <Input
                 id="settings-currency"
-                className="w-28 uppercase"
+                className="w-28 bg-surface-muted text-muted uppercase"
                 maxLength={3}
                 value={currency}
-                onChange={(e) => setCurrency(e.target.value)}
+                readOnly
+                aria-readonly="true"
                 aria-invalid={!!fieldErrors.currency}
-                aria-describedby={describedBy(fieldErrors.currency && "settings-currency-error")}
+                aria-describedby={describedBy(
+                  fieldErrors.currency && "settings-currency-error",
+                  "settings-currency-help",
+                )}
                 data-testid="settings-currency"
               />
               <FieldError id="settings-currency-error" text={fieldErrors.currency} />
+              <p id="settings-currency-help" className="text-sm text-muted">
+                Comes from the shop, so it is not edited here. Amounts use its own decimals (none
+                for yen, three for dinars).
+              </p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="settings-max">Max refunds per conversation</Label>

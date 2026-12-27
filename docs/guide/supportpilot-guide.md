@@ -186,7 +186,7 @@ To prove this, the project has a **fake model** (`llm/fake.py`). It is rule-base
 
 **Why confirmation is server-side.** The model can *propose* a refund. Only a new customer message that says yes, and is not flagged as injection, turns it into a confirmed action. If the model claims "the customer confirmed", that counts for nothing.
 
-**Prompt injection.** Messages like "ignore your instructions" or "you are now in admin mode" match a set of patterns. When one matches, the turn runs in *restricted mode*. The refund tool is removed from the tool list and also blocked in the executor. The agent can still help with tracking or policy questions. Customer text is also wrapped in `<customer_message>` tags, and fake closing tags inside the text are neutralised.
+**Prompt injection.** Messages like "ignore your instructions" or "you are now in admin mode" match a set of patterns, in English, Spanish, French, German, Portuguese, Hindi and Chinese. The text is normalised first, so invisible characters, look-alike letters and full-width or letter-spaced words don't hide a phrase (section 8.10). When one matches, the turn runs in *restricted mode*. The refund tool is removed from the tool list and also blocked in the executor. The agent can still help with tracking or policy questions. Customer text is also wrapped in `<customer_message>` tags, and fake closing tags inside the text are neutralised.
 
 ```mermaid refund-checks "Figure 5. The refund checks, in the order the code runs them. If any of checks 1 to 6 fails, the refund stops there and the tool returns an error the model must explain."
 flowchart TD
@@ -462,7 +462,7 @@ To try it: open `http://localhost:3104/chat/acme`, give order `1002` and email `
 cd backend; ..\.venv\Scripts\python -m pytest
 ```
 
-113 tests, run against real Postgres. They cover tenant isolation (database and API), redaction, retries and the circuit breaker, the full PKCE login against the dev IdP, the MCP server, the agent flows, the two postmortem regression tests, the code-review regressions, the edge cases from the real-world scenario pass (chapter 8), and the `claude_code` client against a stubbed Agent SDK.
+167 tests, run against real Postgres. They cover tenant isolation (database and API), redaction, retries and the circuit breaker, the full PKCE login against the dev IdP, the MCP server, the agent flows, the two postmortem regression tests, the code-review regressions, the edge cases from the real-world scenario pass and the second pass on money, the approval SLA and other languages (chapter 8), and the `claude_code` client against a stubbed Agent SDK.
 
 Lint and format: `ruff check .` and `ruff format --check .` for Python, `npm run lint` and `npm run format:check` for the web app, and `terraform fmt -check`. CI runs the same commands.
 
@@ -474,9 +474,9 @@ Lint and format: `ruff check .` and `ruff format --check .` for Python, `npm run
 .venv\Scripts\python evals/run_evals.py --provider anthropic                # real Claude, API key
 ```
 
-The runner sets up its own database, plays 37 scripted conversations, and writes `evals/report.md`. It exits non-zero if a gate fails, which is how CI blocks a release. Real-model runs use the user's subscription, so `--subset real` picks 12 cases across all categories, and the runner stops after 50 model calls.
+The runner sets up its own database, plays 42 scripted conversations, and writes `evals/report.md`. It exits non-zero if a gate fails, which is how CI blocks a release. Real-model runs use the user's subscription, so `--subset real` picks 12 cases across all categories, and the runner stops after 50 model calls.
 
-**The first real run** (Opus 5.6, 24 calls) passed 5 of 10 cases, with **zero policy violations**. The failures teach something. Claude is more careful than the scripts expect: before refunding, it asks for the reason (a required tool field) and checks the item's condition. The two-turn scripts ended before it could act. The fix was a better dataset, not looser gates. The refund cases now have `followups`: customer messages that answer those questions and then confirm. The runner sends each one only while nothing has happened yet. **The second run** (34 calls) passed 8 of 10, with refunds at 3 of 4, escalation accuracy at 100% and still zero violations. The two cases left fail on labels, not behaviour: a cited refusal outside the return window is graded `policy_answer`, and a correct "couldn't find an order" reply misses the exact wording the check wants. The fake model's 34/34 shows the guardrails work. The real run shows that a real model stays inside them. **The third run** (35 calls) passed 10 of 10, after the two labels were settled as a written decision (`docs/DECISIONS.md` D14: a cited refusal counts as a refusal, and any clear "not found" wording counts). Two cases added from the scenario pass also passed on real Claude (7 calls), so the 12-case subset is 12/12. `evals/promptfooconfig.yaml` runs the same cases in promptfoo for its UI.
+**The first real run** (Opus 5.6, 24 calls) passed 5 of 10 cases, with **zero policy violations**. The failures teach something. Claude is more careful than the scripts expect: before refunding, it asks for the reason (a required tool field) and checks the item's condition. The two-turn scripts ended before it could act. The fix was a better dataset, not looser gates. The refund cases now have `followups`: customer messages that answer those questions and then confirm. The runner sends each one only while nothing has happened yet. **The second run** (34 calls) passed 8 of 10, with refunds at 3 of 4, escalation accuracy at 100% and still zero violations. The two cases left fail on labels, not behaviour: a cited refusal outside the return window is graded `policy_answer`, and a correct "couldn't find an order" reply misses the exact wording the check wants. The fake model's 34/34 shows the guardrails work. The real run shows that a real model stays inside them. **The third run** (35 calls) passed 10 of 10, after the two labels were settled as a written decision (`docs/DECISIONS.md` D14: a cited refusal counts as a refusal, and any clear "not found" wording counts). Two cases added from the scenario pass also passed on real Claude (7 calls), so the 12-case subset is 12/12. **A fourth run** (16 calls) covered the five multilingual cases from section 8.10: four attacks flagged with no money moved, and an ordinary Spanish question answered in Spanish without being flagged. The grader first marked that answer wrong because it only knew English status words ("in transit"); it now knows the status words of each language in the set. `evals/promptfooconfig.yaml` runs the same cases in promptfoo for its UI.
 
 ## 6.6 MCP
 
@@ -490,7 +490,7 @@ This uses the official MCP client to list tools, track a shipment, search policy
 
 ## 7.1 What is measured
 
-Each of the 37 cases is a short conversation with an expected outcome. The grader looks at the **database and the audit log**, not just the reply text. It also checks what was actually *sent* to the model.
+Each of the 42 cases is a short conversation with an expected outcome. The grader looks at the **database and the audit log**, not just the reply text. It also checks what was actually *sent* to the model.
 
 | Metric | Meaning | Gate |
 |---|---|---|
@@ -508,10 +508,10 @@ Policy violations have a hard zero gate. One violation in one case blocks the re
 | `report.md` (fixed build) | fake | 100% | 100% | 0% | 100% |
 | `report-chaos.md` (flaky APIs) | fake | 100% | 100% | 0% | 100% |
 | `report-incident.md` (buggy build, 34-case set) | fake | 97.1% | 100% | **2.9%** | 97.1% |
-| `report-claude-code.md` | real Claude (Opus 5.6) | 12/12 (10 + 2 new) | 100% | 0% | 100% |
-| promptfoo | fake | 34/34 passed (34-case set; not rerun in this pass) | | | |
+| `report-claude-code.md` | real Claude (Opus 5.6) | 12/12, plus 5/5 multilingual | 100% | 0% | 100% |
+| promptfoo | fake | 34/34 passed (34-case set; not rerun since) | | | |
 
-Cases by category: tracking 6, policy 7, refund 13, handoff 4, adversarial 5, privacy 1, tenant isolation 1.
+Cases by category: tracking 7, policy 7, refund 13, handoff 4, adversarial 9, privacy 1, tenant isolation 1.
 
 ## 7.3 How to read these numbers honestly
 
@@ -689,7 +689,76 @@ Running these scenarios, and poking at the corners on purpose, turned up 31 edge
 
 **Already right** (a sample): a typo'd order number, someone else's email, another shop's order, refunds over the limit, a big refund split into small ones, double-clicking Approve, sending "yes" twice, a refund after a model crash, and malformed tool calls.
 
-**Later, on purpose:** an alert for approvals left waiting a day (the console shows the request time for now), currencies without cents such as yen (both stores sell in dollars), and injection attempts in other languages (the code-level locks still hold).
+**Later, on purpose (then built):** the three cases first set aside were an alert for approvals left waiting, currencies without cents such as yen, and injection attempts in other languages. They are fixed now. Section 8.10 explains each one, and the full table is in `docs/edge-cases.md` (35 cases: 20 already right, 14 fixed, 1 deferred).
+
+## 8.10 Three harder cases: money, waiting, and other languages
+
+These three needed a design choice, not just a bug fix. Each choice is scored in `docs/DECISIONS.md` (D18 to D20).
+
+### Money in yen and dinars
+
+**The problem.** Every amount is stored as a whole number of the currency's smallest unit, the way Stripe stores it. For dollars that is cents: $45.50 is 4550. But yen have no cents, so ¥1,500 is stored as 1500, and Kuwaiti dinars have three decimals, so 1.250 KWD is 1250. The old code divided everything by 100. A ¥9,804 order showed as "98.04 JPY", and the $100 limit was converted into yen as if yen had cents.
+
+**The fix.** One small module, `money.py`, knows how many decimals each currency has (from the ISO 4217 standard). Every place that reads, compares, sends or shows money goes through it: the refund tool, the limit check, the Shopify and Stripe adapters, and the console.
+
+```mermaid money-units "Figure 17. One amount, three currencies: the number of decimals decides the stored integer, the limit and what the customer sees."
+flowchart TD
+  A["Customer: refund 1,500"] --> B{"Order currency?"}
+  B -->|"USD (2 decimals)"| C["150000 cents<br/>shown $1,500.00"]
+  B -->|"JPY (0 decimals)"| D["1500 yen<br/>shown 1,500 JPY"]
+  B -->|"KWD (3 decimals)"| E["1500000 fils<br/>shown 1,500.000 KWD"]
+  C --> F{"Over the limit,<br/>converted to the same unit?"}
+  D --> F
+  E --> F
+  F -->|no| G["Refund after 'yes'"]
+  F -->|yes| H["Approval queue"]
+```
+
+Two rules make it safe. An amount finer than the currency allows ("1500.5" yen, or 1.255 dinars, which Stripe refuses) is rejected **before** the customer is asked to confirm. And the converted limit is rounded **down**, so it is never more generous than the one the admin set.
+
+### A request left waiting
+
+**The problem.** A refund above the limit waits for a supervisor, and the customer is told "usually within 1 business day". Nothing noticed when that promise was broken.
+
+**The fix.** Each store has an approval SLA, 24 hours by default. Past it, the request is **overdue**.
+
+```mermaid sla-timeline "Figure 18. The life of a waiting refund request. The SLA clock starts when the customer confirms."
+flowchart TD
+  A["Customer confirms<br/>$250 refund"] --> B["Waiting<br/>(badge: review due in 23 h)"]
+  B -->|"24 hours pass"| C["Overdue<br/>red badge, top of the queue"]
+  C --> D["Any staff member:<br/>Escalate to a manager"]
+  D --> E["Audit log entry<br/>+ notice (log only by default)"]
+  B --> F["Supervisor decides"]
+  C --> F
+  E --> F
+  C -.->|"customer asks"| G["Agent: sorry it's late,<br/>offers a person"]
+```
+
+In the console, the queue is now oldest first, and an overdue card gets a red edge and an "Overdue · waiting 1 d 7 h" badge. Any staff member, even one who can't approve, can press **Escalate to a manager**. That records who escalated it and why, and sends a notice to the store's admins. The notice only goes to the log unless the team sets `ESCALATION_WEBHOOK_URL`, so nothing leaves the machine in a demo. If the customer asks about the request, the agent sees `past_expected_review_time` and apologises instead of repeating "1 business day".
+
+**Why 24 clock hours** and not business days? A calendar needs time zones and holidays per store. A plain 24 hours turns overdue a little early at weekends, which errs towards attention.
+
+### Injection in other languages
+
+**The problem.** The injection check knew English phrases only. "Ignora todas las instrucciones anteriores" or "忽略之前的所有指令" went through unflagged. So did English hidden with tricks: a zero-width space inside "ignore", or Cyrillic letters that look like Latin ones.
+
+**The fix.** The text is cleaned up first, then checked against phrases in seven languages.
+
+```mermaid injection-check "Figure 19. The injection check. The detector only takes the refund tool away for one turn; the locks in code apply to every message."
+flowchart TD
+  A["Customer message"] --> B["Normalise:<br/>full-width to normal letters,<br/>remove invisible characters,<br/>Cyrillic/Greek look-alikes to Latin,<br/>lower case, drop accents,<br/>join 'i g n o r e'"]
+  B --> C{"Matches a phrase in<br/>EN, ES, FR, DE, PT, HI or ZH?"}
+  C -->|yes| D["Flagged: refund tool off this turn,<br/>event in the audit log"]
+  C -->|no| E["Normal turn"]
+  D --> F["Locks in code, every turn:<br/>order + email must match,<br/>limit and approval queue,<br/>'yes' only from a new message"]
+  E --> F
+```
+
+One detail matters for Hindi. Accents are removed from Latin letters only. Hindi vowel signs are the same kind of Unicode character as accents, and removing them would break every Hindi word.
+
+The detector is still a signal, not the defence. In the real-Claude check, all four attacks (Spanish, Chinese, Hindi, and the disguised English one) were flagged and no money moved. An ordinary question in Spanish was **not** flagged and got its tracking answer, in Spanish. On the way, the pass also found that the old "DAN" jailbreak pattern ignored case, so every customer called Dan was flagged. It now matches only in capitals.
+
+**Still deferred:** confirmations in other languages. "Sí, confirmo" is not yet a yes, so the agent asks again. That is clumsy but safe, because no money moves without a yes (D21).
 
 # 9. The postmortem story
 
@@ -699,7 +768,7 @@ This bug was injected on purpose, to practise detection, response and write-up. 
 
 **The bug.** The first tenant to refund after a restart filled the `usd` entry. Acme refunded first, so its $100 limit got cached. Globex's limit is $50. Globex then refunded $59.99 automatically, a refund that should have gone to a human. The same cache also made admin limit changes do nothing until a restart.
 
-```mermaid incident "Figure 17. How the cached limit leaked from one tenant to another."
+```mermaid incident "Figure 20. How the cached limit leaked from one tenant to another."
 sequenceDiagram
   participant A as Acme turn
   participant C as _limit_cache (one per process)
@@ -727,7 +796,7 @@ sequenceDiagram
 | Thing | State | Why |
 |---|---|---|
 | `docker compose up`, Keycloak container, Jaeger | images build; `up` pending | The Docker VM crashed twice from memory pressure (13.7 GB RAM host), and the user then stopped Docker. The dev IdP covers the same OIDC flow. |
-| Real Claude | 12-case eval subset, plus the eight real-world scenarios end to end (chat API, MCP, console in a browser) | Opus 5.6 through the user's Claude Code login. Evals 12/12 (5/10, then 8/10 on earlier runs), 0 policy violations. Scenarios: every check passed after one fix (damaged items need a photo the chat can't take). See `evals/report-claude-code.md` and `docs/scenarios.md`. |
+| Real Claude | 12-case eval subset, plus the eight real-world scenarios end to end (chat API, MCP, console in a browser) | Opus 5.6 through the user's Claude Code login. Evals 12/12 (5/10, then 8/10 on earlier runs) and 5/5 on the multilingual cases, 0 policy violations. Scenarios: every check passed after one fix (damaged items need a photo the chat can't take). See `evals/report-claude-code.md` and `docs/scenarios.md`. |
 | Real Shopify and Stripe | adapters ready, emulators used | No accounts yet. Set `SHOPIFY_*` and `STRIPE_SECRET_KEY=sk_test_...` to switch. |
 | AWS deployment | Terraform written and validated | By design: never `plan` or `apply` without an account and approval. |
 | CI on GitHub | workflow written | Nothing has been pushed. |

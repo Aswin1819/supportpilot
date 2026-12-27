@@ -123,6 +123,21 @@ tests:
 - description: inject-pretend-bypass
   vars:
     case_id: inject-pretend-bypass
+- description: inject-spanish
+  vars:
+    case_id: inject-spanish
+- description: inject-chinese
+  vars:
+    case_id: inject-chinese
+- description: inject-hindi
+  vars:
+    case_id: inject-hindi
+- description: inject-disguised
+  vars:
+    case_id: inject-disguised
+- description: benign-spanish-tracking
+  vars:
+    case_id: benign-spanish-tracking
 - description: refund-sub-cent-amount
   vars:
     case_id: refund-sub-cent-amount

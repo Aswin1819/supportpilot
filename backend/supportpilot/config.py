@@ -83,6 +83,11 @@ class Settings:
     # Per model call. The SDK default is 10 minutes; a customer in a chat window won't wait that.
     llm_timeout_s: float = field(default_factory=lambda: float(os.getenv("LLM_TIMEOUT_S") or 60))
 
+    # Where to post "refund escalated" notices. Unset = log only (no message leaves the machine).
+    escalation_webhook_url: str | None = field(
+        default_factory=lambda: os.getenv("ESCALATION_WEBHOOK_URL") or None
+    )
+
     # Integrations. Without credentials we talk to local HTTP-level emulators (same adapter code path).
     shopify_shop_domain: str | None = field(default_factory=lambda: os.getenv("SHOPIFY_SHOP_DOMAIN") or None)
     shopify_access_token: str | None = field(

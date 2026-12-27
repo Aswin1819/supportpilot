@@ -21,6 +21,8 @@ from urllib.parse import parse_qs
 
 import httpx
 
+from ..money import from_decimal_string
+
 
 def load_store_fixtures() -> dict:
     return json.loads(resources.files("supportpilot.data").joinpath("stores.json").read_text("utf-8"))
@@ -96,14 +98,15 @@ class StripeEmulator:
     def __init__(self, store_key: str, fixtures: dict | None = None):
         fixtures = fixtures or load_store_fixtures()
         self.payment_intents: dict[str, dict] = {}
+        currency = fixtures[store_key]["shop"].get("currency", "USD").lower()
         for o in fixtures[store_key]["orders"]:
-            amount = round(float(o["total_price"]) * 100)
+            amount = from_decimal_string(o["total_price"], currency)
             self.payment_intents[o["payment_intent"]] = {
                 "id": o["payment_intent"],
                 "object": "payment_intent",
                 "amount": amount,
                 "amount_received": amount,
-                "currency": "usd",
+                "currency": currency,
                 "status": "succeeded",
                 "latest_charge": "ch_" + o["payment_intent"][3:],
                 "amount_refunded": o.get("refunded_cents", 0),

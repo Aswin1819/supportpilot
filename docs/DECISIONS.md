@@ -116,6 +116,8 @@ Found in scenario S4: a customer whose refund was rejected came back to ask what
 
 ## D16. Deferred edge cases (written down, not built)
 
+*Built in a second pass: see D18 (currencies), D19 (approval SLA) and D20 (other languages).*
+
 | Edge case | Why it can wait | What would change it |
 |---|---|---|
 | An approval left waiting for days | The console shows when each request was made, and both demo stores have one supervisor queue. A stale-approval alert needs a scheduled job that reads every tenant's queue | A real store with an approval promise ("within 1 business day") in its policy: add a gauge for the oldest pending request per tenant and an alert at 24 hours |
@@ -133,3 +135,46 @@ Found in scenario S2 with real Claude: Acme's damaged-items policy asks for a ph
 | Customer gets an answer in this conversation | 3 | 5 | 5 |
 
 **Pick: hand off.** The system prompt now says the chat can't receive photos or files, and that when a policy needs evidence like that, the agent hands off with the reason ("damaged item, photo needed") and tells the customer a teammate will email them. That is how most support desks handle it today. Photo upload is the better long-term answer and goes on the roadmap once a merchant asks for it.
+
+## D18. Money is stored in each currency's own minor unit
+
+Every amount is an integer in the currency's minor unit, as Stripe stores it: cents for USD, whole yen for JPY, fils (thousandths) for KWD. The old code had the right storage but assumed 100 minor units everywhere when parsing, converting the limit and displaying.
+
+| | One money module with ISO 4217 decimals | Store `Decimal` major units everywhere | Keep cents, convert at the edges |
+|---|---|---|---|
+| Matches what Stripe and Shopify send | 5 | 3 (every provider call converts) | 4 |
+| Risk of a 100x mistake | 5 (one function decides) | 4 | 2 (every edge must remember) |
+| Effort now | 4 (no schema change) | 1 (migration of every amount) | 4 |
+
+**Pick: one module, `backend/supportpilot/money.py`.** It knows the zero-decimal and three-decimal currencies, parses with `Decimal` and refuses anything finer than the currency allows (half a yen, KWD 1.255, since Stripe takes dinars in steps of 0.010). It converts the USD limit at a fixed demo rate, rounding down so a converted limit is never more generous. The console reads the decimals from the browser's own currency data. The column names still say `_cents`; renaming them is churn without a behaviour change. The tenant's limit stays in US cents, and the Settings page now says so.
+
+## D19. Approval SLA: 24 hours, then the request is overdue and can be escalated
+
+Customers are told a review "usually takes 1 business day". Before this, nothing noticed when it didn't.
+
+| | 24 clock hours, per store | Business-day calendar | 4 hours |
+|---|---|---|---|
+| Matches what the customer is promised | 4 (stricter on weekends) | 5 | 2 |
+| Effort and moving parts | 5 (a number on the tenant) | 2 (time zones, holidays per store) | 5 |
+| Alert fatigue | 4 | 4 | 1 (most requests would be "overdue") |
+
+**Pick: 24 clock hours, stored per store (`tenants.approval_sla_hours`).** A Friday-evening request turns overdue on Saturday evening, a day before a business-day rule would say. That errs towards attention, which is the point. Past the SLA a request gets a red "Overdue" badge and goes to the top of the queue, which is now oldest first. Any staff member, agents included, can escalate it to a manager: one escalation per request, audited, counted in a metric. The escalation notice is only logged unless `ESCALATION_WEBHOOK_URL` is set; the payload carries ids and the amount, no customer details. When the customer asks, `lookup_order` marks the request `past_expected_review_time` and the agent apologises and offers a person instead of repeating "1 business day". Not built: a scheduled job that escalates automatically. The `supportpilot_approvals_overdue` gauge is updated when the queue is read; a production alert should read it from a job.
+
+## D20. Prompt injection in other languages: translated patterns on normalised text
+
+| | Translated patterns + normalisation | A classifier model call per message | Translate every message to English first |
+|---|---|---|---|
+| Catches the common phrasings | 4 | 5 | 4 |
+| Latency and cost per message | 5 (regex) | 2 (one more model call) | 2 |
+| False positives on ordinary messages | 4 (tested: 10 ordinary messages in 7 languages) | 4 | 3 (translation can invent phrasings) |
+| Explainable in the audit log | 5 (the pattern is recorded) | 2 | 3 |
+
+**Pick: patterns.** The detector now covers Spanish, French, German, Portuguese, Hindi and Chinese (simplified and traditional), and first normalises the text: Unicode NFKC (full-width letters), invisible characters removed (zero-width spaces, bidi controls), Cyrillic and Greek look-alike letters mapped to Latin, accents dropped from Latin letters only (Devanagari vowel signs are combining marks too and must stay), and letter-spaced words joined. It stays a signal: a flagged turn loses the refund tool and is audited, while the order check, the limit, the approval queue and the "yes must come in a new message" rule are enforced in code whatever language the message is in. A classifier call is the next step if a store sees attacks the patterns miss.
+
+## D21. Still deferred
+
+| Edge case | Why it can wait | What would change it |
+|---|---|---|
+| Confirmations in other languages ("sí", "oui", "ja", "हाँ", "是的") | Safe as it is: without an English yes, no refund runs, and the agent asks again | A non-English storefront: add translated yes/no words with the same "no question, no negation" rule, and eval cases per language |
+| Automatic escalation and a business-day SLA calendar | Overdue requests are already visible and sorted first; escalation is one click | A store with weekend staffing or several queues: a scheduled job per tenant that escalates and alerts |
+| Injection in languages beyond the six | Same code-level safety net | Traffic in another language: add its patterns and an eval case, or the classifier from D20 |

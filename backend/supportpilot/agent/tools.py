@@ -7,16 +7,14 @@ verification, limits, approval queue and audit trail.
 from __future__ import annotations
 
 import json
-import re
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import psycopg
 
-from .. import repo
+from .. import money, repo, sla
 from ..integrations.adapters import TenantIntegrations
 from ..integrations.resilience import CircuitOpenError, UpstreamError
 from ..observability import REFUND_AUTO_AMOUNT, REFUND_AUTO_MAX, REFUNDS, TOOL_CALLS, get_logger, tracer
@@ -113,44 +111,14 @@ class ToolContext:
     escalated: bool = False
 
 
-def format_money(cents: int, currency: str) -> str:
-    """Display an amount in minor units: "$45.00" for dollar currencies, "45.00 EUR" otherwise."""
-    sym = "$" if currency.lower() in {"usd", "cad", "aud"} else ""
-    return f"{sym}{cents / 100:,.2f}" + ("" if sym else f" {currency.upper()}")
+# Money helpers live in supportpilot.money; these names are kept for callers and tests.
+format_money = money.format_money
+_fmt = money.format_money
 
 
-_fmt = format_money
-
-MAX_REFUND_CENTS = 100_000_000  # sanity bound; real limits come from the order and the tenant
-
-
-_THOUSANDS = re.compile(r"^\d{1,3}(,\d{3})+(\.\d+)?$")
-
-
-def _to_cents(amount: Any) -> int:
-    """Parse a model-supplied amount ("45", 45.5, "$45.00", "1,250.50") into exact cents.
-
-    Raises ValueError for anything ambiguous instead of guessing: a decimal comma ("45,50"
-    would otherwise read as 4,550), more than two decimals ("19.999" must not round up to a
-    cent nobody agreed to) and booleans. Decimal, not float, so 0.29 is 29 cents, not 28."""
-    if isinstance(amount, bool):
-        raise ValueError("amount must be a number")
-    if isinstance(amount, str):
-        amount = amount.strip().lstrip("$").strip()
-        if "," in amount:
-            if not _THOUSANDS.match(amount):
-                raise ValueError("ambiguous comma in amount")
-            amount = amount.replace(",", "")
-    try:
-        value = Decimal(str(amount))
-    except InvalidOperation:
-        raise ValueError("amount must be a number") from None
-    if not value.is_finite() or abs(value) > MAX_REFUND_CENTS / 100:
-        raise ValueError("amount out of range")
-    cents = value * 100
-    if cents != cents.to_integral_value():
-        raise ValueError("amount has more than two decimals")
-    return int(cents)
+def _to_cents(amount: Any, currency: str = "usd") -> int:
+    """Parse a model-supplied amount into exact minor units of `currency` (see money.to_minor)."""
+    return money.to_minor(amount, currency)
 
 
 class ToolExecutor:
@@ -275,11 +243,18 @@ class ToolExecutor:
             "within_return_window": days <= self.ctx.tenant["return_window_days"],
             # So the agent can answer "what happened to my refund?" truthfully. Status only: a
             # supervisor's decision note is internal and stays out of the customer channel.
+            # A waiting request past the approval SLA is marked `past_expected_review_time`, so
+            # the agent can apologise and offer a person instead of repeating "1 business day".
             "refund_requests": [
                 {
                     "amount": _fmt(r["amount_cents"], r["currency"]),
                     "status": "waiting_for_approval" if r["status"] == "pending" else r["status"],
                     "requested_at": r["requested_at"].date().isoformat(),
+                    **(
+                        {"past_expected_review_time": True}
+                        if sla.sla_fields(r, self.ctx.tenant.get("approval_sla_hours"))["overdue"]
+                        else {}
+                    ),
                 }
                 for r in repo.refunds_for_order(self.ctx.conn, o.id)
             ],
@@ -350,11 +325,13 @@ class ToolExecutor:
             return self._NOT_FOUND
         # 3. Amount sanity
         try:
-            amount_cents = _to_cents(amount)
-        except (TypeError, ValueError, OverflowError):
+            amount_cents = _to_cents(amount, o.currency)
+        except (TypeError, ValueError, OverflowError) as e:
+            places = money.exponent(o.currency)
+            example = {0: "1500", 3: "12.250"}.get(places, "45.50")
             return {
                 "error": "invalid_amount",
-                "message": "Amount must be a plain number with at most two decimals, e.g. 45.50. Ask the customer if unsure.",
+                "message": f"Amount must be a plain number in {o.currency.upper()} with at most {places} decimals, e.g. {example} ({e}). Ask the customer if unsure.",
             }
         if amount_cents <= 0:
             return {"error": "invalid_amount", "message": "Amount must be positive."}
@@ -461,7 +438,7 @@ class ToolExecutor:
                 "message": "The payment provider could not process the refund. Offer a handoff.",
             }
         REFUND_AUTO_AMOUNT.labels(tenant["slug"]).inc(amount_cents)
-        _track_auto_ratio(tenant, amount_cents)
+        _track_auto_ratio(tenant, amount_cents, limit)
         return {
             "status": "refunded",
             "amount": _fmt(amount_cents, o.currency),
@@ -470,8 +447,8 @@ class ToolExecutor:
         }
 
 
-# Limits are configured in USD cents; orders can be in other currencies.
-FX_FROM_USD = {"usd": 1.0, "cad": 1.36, "eur": 0.92}
+# Limits are configured in USD cents; orders can be in other currencies (see money.py).
+FX_FROM_USD = money.FX_FROM_USD
 
 
 def auto_limit_cents(tenant: dict, currency: str) -> int:
@@ -480,16 +457,17 @@ def auto_limit_cents(tenant: dict, currency: str) -> int:
     Deliberately not cached: it is one multiplication, and the tenant row was just read in
     this transaction. A process-level cache here once applied one tenant's limit to every
     tenant and survived admin changes (see docs/POSTMORTEM.md)."""
-    return round(tenant["auto_refund_limit_cents"] * FX_FROM_USD.get(currency.lower(), 1.0))
+    return money.convert_from_usd_cents(tenant["auto_refund_limit_cents"], currency)
 
 
 _auto_max: dict[str, float] = {}
 
 
-def _track_auto_ratio(tenant: dict, amount_cents: int) -> None:
+def _track_auto_ratio(tenant: dict, amount_cents: int, limit_in_currency: int | None = None) -> None:
     """Monitoring signal used in docs/POSTMORTEM.md: the largest auto-refund as a fraction of the
-    limit. Anything above 1.0 means money moved without the approval the policy requires."""
-    limit = max(tenant["auto_refund_limit_cents"], 1)
+    limit. Anything above 1.0 means money moved without the approval the policy requires.
+    Both numbers must be in the order's currency, or a yen refund looks 100x over a USD limit."""
+    limit = max(tenant["auto_refund_limit_cents"] if limit_in_currency is None else limit_in_currency, 1)
     ratio = amount_cents / limit
     if ratio > _auto_max.get(tenant["slug"], 0):
         _auto_max[tenant["slug"]] = ratio

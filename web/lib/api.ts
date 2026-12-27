@@ -80,6 +80,14 @@ export interface Approval {
   decided_at: string | null;
   decision_note: string | null;
   stripe_refund_id: string | null;
+  /** Approval SLA, computed by the API: a waiting request older than sla_hours is overdue. */
+  sla_hours: number;
+  due_at: string;
+  age_hours: number;
+  overdue: boolean;
+  escalated_at: string | null;
+  escalated_by: string | null;
+  escalation_note: string | null;
 }
 
 export interface ConversationSummary {
@@ -218,6 +226,15 @@ export function decideApproval(
   note: string,
 ) {
   return request<Approval>(`/v1/approvals/${seg(id)}/${decision}`, {
+    method: "POST",
+    body: { note },
+    token,
+  });
+}
+
+/** Flag a waiting refund request for a manager (any staff role). */
+export function escalateApproval(token: string, id: string, note: string) {
+  return request<Approval>(`/v1/approvals/${seg(id)}/escalate`, {
     method: "POST",
     body: { note },
     token,

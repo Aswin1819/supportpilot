@@ -41,6 +41,14 @@ REFUND_AUTO_MAX = Gauge(
     "Largest auto refund seen / tenant auto limit. >1.0 means the approval gate was bypassed.",
     ["tenant"],
 )
+APPROVALS_OVERDUE = Gauge(
+    "supportpilot_approvals_overdue",
+    "Refund requests waiting longer than the approval SLA (updated when the queue is read).",
+    ["tenant"],
+)
+REFUND_ESCALATIONS = Counter(
+    "supportpilot_refund_escalations_total", "Waiting refund requests escalated to a manager", ["tenant"]
+)
 LLM_LATENCY = Histogram("supportpilot_llm_latency_seconds", "LLM call latency", ["provider"])
 LLM_TOKENS = Counter("supportpilot_llm_tokens_total", "LLM tokens", ["provider", "kind"])
 HTTP_UPSTREAM = Histogram(

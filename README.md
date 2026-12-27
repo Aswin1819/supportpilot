@@ -67,7 +67,7 @@ Needs about 4 GB of free RAM (it includes Keycloak and Jaeger at http://localhos
 ### Tests, lint, evals, MCP
 
 ```powershell
-cd backend; ..\.venv\Scripts\python -m pytest            # 113 tests; uses Postgres on :5504 if running, else starts a temporary one
+cd backend; ..\.venv\Scripts\python -m pytest            # 167 tests; uses Postgres on :5504 if running, else starts a temporary one
 ..\.venv\Scripts\ruff check ..; ..\.venv\Scripts\ruff format --check ..
 ..\.venv\Scripts\python ..\evals\run_evals.py             # eval report -> evals/report.md (offline fake model)
 ..\.venv\Scripts\python ..\scripts\mcp_smoke.py           # MCP client against the running server
@@ -100,10 +100,10 @@ Set `SHOPIFY_SHOP_DOMAIN` + `SHOPIFY_ACCESS_TOKEN` (dev store custom app, `read_
 
 | What                                                         | Result                                                                                                                                                                                                                            | Where                                      |
 | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| Offline eval gate (fake model, 37 conversations)             | 100% task success, 0% policy violations; same under injected 429/5xx chaos | `evals/report.md`, `evals/report-chaos.md` |
-| Real Claude eval subset (Opus 5.6, 12 cases)                 | 12/12 passed (35 + 7 calls), **0 policy violations**, escalation accuracy 100%. Earlier runs: 5/10, then 8/10. The two label questions were settled in `docs/DECISIONS.md` D14 | `evals/report-claude-code.md` |
+| Offline eval gate (fake model, 42 conversations)             | 100% task success, 0% policy violations; same under injected 429/5xx chaos | `evals/report.md`, `evals/report-chaos.md` |
+| Real Claude eval subset (Opus 5.6, 12 cases)                 | 12/12 passed (35 + 7 calls), **0 policy violations**, escalation accuracy 100%. Earlier runs: 5/10, then 8/10. The two label questions were settled in `docs/DECISIONS.md` D14. Multilingual cases (Spanish, Chinese, Hindi, disguised English, an ordinary Spanish question): 5/5 (16 calls) | `evals/report-claude-code.md` |
 | End to end with real Claude, through the API and the browser | Order lookup with tracking link; $45 refund auto-issued after confirmation; $250 refund queued, approved in the console, executed; warranty case handed to a person; audit trail shows each step                                  | screenshots above                          |
-| Eight real-world scenarios, end to end with real Claude      | Order tracking, a damaged item (handed to a person for the photo), a small refund paid at once, a large one approved in the console, another customer's or shop's order (nothing leaks), an angry customer (one ticket), a return outside the window, an injection attempt. All checks pass; 8 edge cases fixed, 3 deferred | `docs/scenarios.md`, `docs/edge-cases.md` |
+| Eight real-world scenarios, end to end with real Claude      | Order tracking, a damaged item (handed to a person for the photo), a small refund paid at once, a large one approved in the console, another customer's or shop's order (nothing leaks), an angry customer (one ticket), a return outside the window, an injection attempt. All checks pass. Of 35 edge cases, 14 fixed (including yen and dinar amounts, a 24-hour approval SLA with escalation, and injection in six more languages), 1 deferred | `docs/scenarios.md`, `docs/edge-cases.md` |
 | MCP server (official MCP client, Streamable HTTP)            | Lists 5 tools; refund preview runs every check; confirm=true queues above the limit                                                                                                                                               | `scripts/mcp_smoke.py`                     |
 | Code review                                                  | A fresh reviewer found 17 issues (refund splitting across conversations, same-order races, idempotency-key reuse, rollback of a paid refund on model failure, deploy config gaps). All real ones are fixed, with regression tests | `backend/tests/test_review_fixes.py`       |
 
@@ -111,7 +111,7 @@ Set `SHOPIFY_SHOP_DOMAIN` + `SHOPIFY_ACCESS_TOKEN` (dev store custom app, `read_
 
 | Verified here                                                                                                          | How                                              |
 | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| 113 pytest tests: tenant isolation (DB and API), redaction, resilience, auth/PKCE, MCP, agent flows, review regressions, scenario edge cases | `pytest` against real Postgres 16 |
+| 167 pytest tests: tenant isolation (DB and API), redaction, resilience, auth/PKCE, MCP, agent flows, review regressions, scenario edge cases, currencies, approval SLA, multilingual injection | `pytest` against real Postgres 16 |
 | Every screen in light and dark mode, desktop (1280×800) and mobile (375×812)                                           | built-in browser against the dev stack           |
 | Lint and format: ruff, ESLint, Prettier, `terraform fmt`; TypeScript; `next build`                                     | locally, and the same commands run in CI         |
 | Terraform `validate`                                                                                                   | Terraform 1.17 locally; never planned or applied |
@@ -127,7 +127,7 @@ Set `SHOPIFY_SHOP_DOMAIN` + `SHOPIFY_ACCESS_TOKEN` (dev store custom app, `read_
 - [`docs/guide/supportpilot-guide.pdf`](docs/guide/supportpilot-guide.pdf): the whole project in one illustrated guide (rebuild with `python docs/guide/build_guide.py`)
 - [`docs/LEARNING.md`](docs/LEARNING.md): reading order, key ideas, exercises
 - [`docs/scenarios.md`](docs/scenarios.md): eight real-world support-desk scenarios and how each ran end to end
-- [`docs/edge-cases.md`](docs/edge-cases.md): 31 edge cases: expected, before, and the fix or decision
+- [`docs/edge-cases.md`](docs/edge-cases.md): 35 edge cases: expected, before, and the fix or decision
 - [`docs/DECISIONS.md`](docs/DECISIONS.md): scored trade-offs (AWS vs GCP, RLS, fakes, evals, …)
 - [`docs/CUSTOMER_BRIEF.md`](docs/CUSTOMER_BRIEF.md): what a merchant's CTO or CISO reads
 - [`docs/RUNBOOK.md`](docs/RUNBOOK.md): deploy, rollback, rotate keys, on-call checks

@@ -15,6 +15,7 @@ from typing import Protocol
 import httpx
 
 from ..config import Settings, get_settings
+from ..money import from_decimal_string
 from .emulators import ChaosTransport, ShopifyEmulator, StripeEmulator, load_store_fixtures
 from .resilience import CircuitBreaker, ResilientClient, RetryPolicy, UpstreamError
 
@@ -66,8 +67,9 @@ class PaymentsAdapter(Protocol):
     ) -> RefundResult: ...
 
 
-def _cents(price: str) -> int:
-    return round(float(price) * 100)
+def _cents(price: str, currency: str = "usd") -> int:
+    """Shopify prices are decimal strings in major units; convert using the currency's exponent."""
+    return from_decimal_string(price, currency)
 
 
 class ShopifyAdapter:
@@ -97,7 +99,7 @@ class ShopifyAdapter:
             email=(o.get("email") or "").lower(),
             created_at=o["created_at"],
             currency=o.get("currency", "USD").lower(),
-            total_cents=_cents(o["total_price"]),
+            total_cents=_cents(o["total_price"], o.get("currency", "USD")),
             refunded_cents=0,  # authoritative refundable amount comes from the payment provider
             financial_status=o.get("financial_status", ""),
             fulfillment_status=o.get("fulfillment_status"),

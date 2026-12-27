@@ -2,15 +2,25 @@
 
 // Refund approval queue. Refunds above the store's auto-refund limit wait here
 // until a supervisor or admin approves (the refund is issued) or rejects them.
+// Waiting requests are listed oldest first. One older than the store's approval SLA
+// (24 hours by default) is overdue: it gets a red badge, goes to the top, and any staff
+// member can escalate it to a manager.
 
-import { Check, ClipboardCheck, X } from "lucide-react";
+import { AlertTriangle, ArrowUpCircle, Check, ClipboardCheck, Clock, X } from "lucide-react";
 import { useState } from "react";
 import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/field";
 import { EmptyState, SkeletonRows } from "@/components/ui/states";
-import { decideApproval, listApprovals, type Approval, type ApprovalFilter } from "@/lib/api";
+import {
+  decideApproval,
+  escalateApproval,
+  listApprovals,
+  type Approval,
+  type ApprovalFilter,
+} from "@/lib/api";
 import { formatCents, formatDate } from "@/lib/format";
 import { RedirectingToLogin, describeError, useApiData, useConsole } from "./ConsoleContext";
 import SectionHeader from "./SectionHeader";
@@ -23,6 +33,14 @@ const FILTERS: { value: ApprovalFilter; label: string }[] = [
   { value: "rejected", label: "Rejected" },
   { value: "all", label: "All" },
 ];
+
+/** "5 h", "2 d 3 h": waiting time in whole hours, days once it passes a day. */
+function formatHours(hours: number): string {
+  const h = Math.max(0, Math.floor(hours));
+  if (h < 24) return `${h} h`;
+  const d = Math.floor(h / 24);
+  return h % 24 ? `${d} d ${h % 24} h` : `${d} d`;
+}
 
 const EMPTY: Record<ApprovalFilter, string> = {
   pending: "Nothing is waiting for you. Refunds above the store's limit appear here.",
@@ -49,7 +67,11 @@ export default function ApprovalsTab() {
     <section>
       <SectionHeader
         title="Refund approvals"
-        description="Refunds above the store's auto-refund limit wait here for a decision."
+        description={
+          filter === "pending"
+            ? "Refunds above the store's auto-refund limit wait here, oldest first. Anything past the review time is marked overdue and listed first."
+            : "Refunds above the store's auto-refund limit wait here for a decision."
+        }
         onRefresh={reload}
         loading={loading}
       >
@@ -117,7 +139,7 @@ function ApprovalRow({
 }) {
   const { authed } = useConsole();
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
+  const [busy, setBusy] = useState<"approve" | "reject" | "escalate" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function decide(decision: "approve" | "reject") {
@@ -132,11 +154,36 @@ function ApprovalRow({
     }
   }
 
+  async function escalate() {
+    setBusy("escalate");
+    setError(null);
+    try {
+      onUpdated(await authed((t) => escalateApproval(t, a.id, note.trim())));
+    } catch (err) {
+      if (!(err instanceof RedirectingToLogin)) setError(describeError(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   const isPending = a.status === "pending";
+  const canEscalate = isPending && !a.escalated_at;
 
   return (
-    <li data-testid="approval-row" data-status={a.status}>
-      <Card className={isPending ? "border-l-4 border-l-warning" : undefined}>
+    <li
+      data-testid="approval-row"
+      data-status={a.status}
+      data-overdue={a.overdue ? "true" : undefined}
+    >
+      <Card
+        className={
+          a.overdue
+            ? "border-l-4 border-l-danger"
+            : isPending
+              ? "border-l-4 border-l-warning"
+              : undefined
+        }
+      >
         <div className="flex flex-col gap-4 p-4 sm:p-6 lg:flex-row lg:items-start">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -145,6 +192,23 @@ function ApprovalRow({
               </span>
               <span className="text-sm text-muted">for order {a.order_name}</span>
               <StatusBadge status={a.status} />
+              {isPending &&
+                (a.overdue ? (
+                  <Badge tone="danger" data-testid={`overdue-${a.id}`}>
+                    <AlertTriangle className="size-3" aria-hidden /> Overdue · waiting{" "}
+                    {formatHours(a.age_hours)}
+                  </Badge>
+                ) : (
+                  <Badge tone="neutral">
+                    <Clock className="size-3" aria-hidden /> Review due in{" "}
+                    {formatHours(a.sla_hours - a.age_hours)}
+                  </Badge>
+                ))}
+              {a.escalated_at && (
+                <Badge tone="warning" data-testid={`escalated-${a.id}`}>
+                  <ArrowUpCircle className="size-3" aria-hidden /> Escalated to a manager
+                </Badge>
+              )}
             </div>
             <p className="mt-2 text-sm leading-6">
               <span className="text-muted">Reason: </span>
@@ -160,6 +224,12 @@ function ApprovalRow({
                   {a.decided_by} · {formatDate(a.decided_at)}
                 </Meta>
               )}
+              {a.escalated_at && (
+                <Meta label="Escalated by">
+                  {a.escalated_by} · {formatDate(a.escalated_at)}
+                  {a.escalation_note ? ` · "${a.escalation_note}"` : ""}
+                </Meta>
+              )}
               {a.decision_note && <Meta label="Note">{a.decision_note}</Meta>}
               {a.stripe_refund_id && (
                 <Meta label="Stripe refund">
@@ -169,7 +239,7 @@ function ApprovalRow({
             </dl>
           </div>
 
-          {isPending && canDecide && (
+          {isPending && (canDecide || canEscalate) && (
             <div className="w-full space-y-2 lg:w-72">
               <label htmlFor={`note-${a.id}`} className="text-sm font-medium">
                 Note{" "}
@@ -182,28 +252,41 @@ function ApprovalRow({
                 onChange={(e) => setNote(e.target.value)}
                 data-testid={`note-${a.id}`}
               />
-              <div className="flex gap-2">
+              {canDecide && (
+                <div className="flex gap-2">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    className="flex-1"
+                    disabled={busy !== null}
+                    onClick={() => decide("approve")}
+                    data-testid={`approve-${a.id}`}
+                  >
+                    <Check /> {busy === "approve" ? "Approving…" : "Approve & refund"}
+                  </Button>
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    className="flex-1"
+                    disabled={busy !== null}
+                    onClick={() => decide("reject")}
+                    data-testid={`reject-${a.id}`}
+                  >
+                    <X /> {busy === "reject" ? "Rejecting…" : "Reject"}
+                  </Button>
+                </div>
+              )}
+              {canEscalate && (
                 <Button
-                  variant="primary"
                   size="sm"
-                  className="flex-1"
+                  className="w-full"
                   disabled={busy !== null}
-                  onClick={() => decide("approve")}
-                  data-testid={`approve-${a.id}`}
+                  onClick={escalate}
+                  data-testid={`escalate-${a.id}`}
                 >
-                  <Check /> {busy === "approve" ? "Approving…" : "Approve & refund"}
+                  <ArrowUpCircle /> {busy === "escalate" ? "Escalating…" : "Escalate to a manager"}
                 </Button>
-                <Button
-                  variant="danger"
-                  size="sm"
-                  className="flex-1"
-                  disabled={busy !== null}
-                  onClick={() => decide("reject")}
-                  data-testid={`reject-${a.id}`}
-                >
-                  <X /> {busy === "reject" ? "Rejecting…" : "Reject"}
-                </Button>
-              </div>
+              )}
               {error && <Alert tone="danger">{error}</Alert>}
             </div>
           )}

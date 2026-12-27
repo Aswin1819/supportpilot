@@ -19,7 +19,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, Field
 
-from . import db, observability, repo
+from . import db, notify, observability, repo, sla
 from .agent.loop import handle_customer_message
 from .agent.tools import execute_refund
 from .auth import Principal, current_principal, require
@@ -165,12 +165,13 @@ def create_app() -> FastAPI:
         t = db.get_tenant(p.tenant_id)
         return {**p.__dict__, "tenant_name": t["name"] if t else p.tenant_slug}
 
-    def _approval_out(r: dict) -> dict:
-        return {
+    def _approval_out(r: dict, sla_hours: int | None = None) -> dict:
+        out = {
             k: (str(v) if k in {"id", "conversation_id"} and v else v)
             for k, v in r.items()
             if k not in {"tenant_id", "payment_ref", "idempotency_key", "requires_approval"}
         }
+        return {**out, **sla.sla_fields(r, sla_hours)}
 
     @app.get("/v1/approvals")
     def approvals(status: str = "pending", p: Principal = Depends(require("agent"))):
@@ -185,7 +186,50 @@ def create_app() -> FastAPI:
                 ]
             else:
                 rows = repo.list_refunds(conn, status)
-            return [_approval_out(r) for r in rows]
+        t = db.get_tenant(p.tenant_id)
+        out = [_approval_out(r, t["approval_sla_hours"]) for r in rows]
+        if status == "pending":
+            # A queue is worked oldest-first, and anything past the SLA goes to the top.
+            out = sla.queue_order(out)
+            observability.APPROVALS_OVERDUE.labels(t["slug"]).set(sum(a["overdue"] for a in out))
+        return out
+
+    @app.post("/v1/approvals/{rid}/escalate")
+    def escalate(rid: str, body: Decision | None = None, p: Principal = Depends(require("agent"))):
+        """Flag a waiting refund request for a manager. Any staff member may escalate; only a
+        supervisor or admin can still decide it. Escalating twice is a 409, not a second alert."""
+        t = db.get_tenant(p.tenant_id)
+        note = body.note if body else None
+        with db.tenant_tx(p.tenant_id) as conn:
+            row = repo.get_refund(conn, rid, for_update=True)
+            if not row or not row["requires_approval"]:
+                raise HTTPException(404, "approval not found")
+            if row["status"] != "pending":
+                raise HTTPException(409, f"already {row['status']}")
+            if row["escalated_at"]:
+                raise HTTPException(409, "already escalated")
+            row = repo.update_refund(
+                conn, rid, escalated_at=_now(), escalated_by=p.username, escalation_note=note
+            )
+            channel = notify.notify_escalation(t, row, p.username, note)
+            info = sla.sla_fields(row, t["approval_sla_hours"])
+            repo.audit(
+                conn,
+                p.tenant_id,
+                "staff",
+                p.username,
+                "refund.escalated",
+                str(row["conversation_id"]) if row["conversation_id"] else None,
+                {
+                    "refund_id": rid,
+                    "age_hours": info["age_hours"],
+                    "overdue": info["overdue"],
+                    "note": note,
+                    "notified_via": channel,
+                },
+            )
+        observability.REFUND_ESCALATIONS.labels(t["slug"]).inc()
+        return _approval_out(row, t["approval_sla_hours"])
 
     @app.post("/v1/approvals/{rid}/approve")
     def approve(rid: str, body: Decision | None = None, p: Principal = Depends(require("supervisor"))):
@@ -216,10 +260,11 @@ def create_app() -> FastAPI:
             out = execute_refund(
                 conn, t, get_integrations(t["store_fixture"]), row, actor=f"staff:{p.username}"
             )
-            return _approval_out(out)
+            return _approval_out(out, t["approval_sla_hours"])
 
     @app.post("/v1/approvals/{rid}/reject")
     def reject(rid: str, body: Decision | None = None, p: Principal = Depends(require("supervisor"))):
+        t = db.get_tenant(p.tenant_id)
         with db.tenant_tx(p.tenant_id) as conn:
             row = repo.get_refund(conn, rid, for_update=True)
             if not row or not row["requires_approval"]:
@@ -243,7 +288,7 @@ def create_app() -> FastAPI:
                 str(row["conversation_id"]) if row["conversation_id"] else None,
                 {"refund_id": rid, "note": body.note if body else None},
             )
-            return _approval_out(row)
+            return _approval_out(row, t["approval_sla_hours"])
 
     @app.get("/v1/conversations")
     def conversations(p: Principal = Depends(require("agent"))):
